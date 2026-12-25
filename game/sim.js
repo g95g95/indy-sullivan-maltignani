@@ -23,7 +23,7 @@
       for (let t = 0; t < 260; t++) for (let i = 0; i < N; i++) { const a = (i + N - S) % N, b = (i + S) % N, A = this.nrm; const x = (mid[a][0] + A[a][0] * o[a] + mid[b][0] + A[b][0] * o[b]) / 2 - mid[i][0], y = (mid[a][1] + A[a][1] * o[a] + mid[b][1] + A[b][1] * o[b]) / 2 - mid[i][1]; o[i] = clamp(o[i] * .4 + .6 * (x * A[i][0] + y * A[i][1]), -lim, lim); }
       this.off = o; this.pts = mid.map((p, i) => [p[0] + this.nrm[i][0] * o[i], p[1] + this.nrm[i][1] * o[i]]); this.dir = dirs(this.pts);
       this.curv = this.pts.map((p, i) => { const a = this.pts[(i + N - 5) % N], b = this.pts[(i + 5) % N]; return Math.abs(wrap(this.dir[(i + 4) % N] - this.dir[(i + N - 4) % N])) / (Math.hypot(b[0] - a[0], b[1] - a[1]) * .8); });
-      const B = map.pit, x = B.x[0] + 1.1, y = B.line + 1, t = B.top, q = B.x[0] + 5; this.walls = [[[x, y], [q, t]], [[q, t], [-q, t]], [[-q, t], [-x, y]]]; this.isle = [[B.island[0] + .3, B.line + .4], [B.island[1] - .3, B.line + .4]];
+      const B = map.pit, x = B.x[0] + .8, y = B.line + 1, t = B.top, q = B.x[0] + 5; this.walls = [[[x, y], [q, t]], [[q, t], [-q, t]], [[-q, t], [-x, y]]]; this.isle = [[B.island[0] + .3, B.line + .4], [B.island[1] - .3, B.line + .4]];
     }
     height(y) { const g = this.map.ground, t = clamp((y - g.y_low) / (g.y_high - g.y_low), 0, 1); return g.z_top * t * t * (3 - 2 * t); }
     slope(y) { const g = this.map.ground, w = g.y_high - g.y_low, t = clamp((y - g.y_low) / w, 0, 1); return g.z_top * 6 * t * (1 - t) / w; }
@@ -34,7 +34,7 @@
     }
     lat(x, y, i) { const p = this.mid[i], n = this.nrm[i]; return (x - p[0]) * n[0] + (y - p[1]) * n[1]; }
     /* lato box aperto: tra i due imbocchi il muretto interno non c'e' */
-    open(x, y) { const B = this.map.pit; return y < B.top + .5 && Math.abs(x) < -B.x[0] - 1.1; }
+    open(x, y) { const B = this.map.pit; return y < B.top + .5 && Math.abs(x) < -B.x[0] - .8; }
     inPit(x, y) { const B = this.map.pit; return y > B.line + .5 && y < B.top && Math.abs(x) < -B.x[0] - 1; }
     surface(x, y, i) { return Math.abs(this.lat(x, y, i)) < this.hw || this.open(x, y) ? 'asfalto' : 'terra'; }
   }
@@ -170,7 +170,7 @@
       const P = this.map.pit, b = this.boxes[c.i], inPit = T.inPit(c.x, c.y);
       if (c.wantPit && !c.done && c.y < P.top) {                                    // ai box: imbocco, corsia, piazzola
         if (!inPit && c.x < P.island[0] - 1 && c.x > -27 && c.y < -11) { tx = Math.max(-18, c.x + 3); ty = c.x < -20 ? -15 : -12; vmax = c.x < -23 ? 11 : 8; }
-        else if (inPit && c.x < b.x + 1) { const dx = b.x - c.x; tx = dx > 5 ? c.x + 4 : b.x + .6; ty = dx > 5 ? P.lane + .2 : b.y; vmax = dx > 5 ? 9 : 6; }
+        else if (inPit && c.x < b.x + 1) { const dx = b.x - c.x; tx = dx > 7 ? c.x + 4 : b.x + .6; ty = dx > 7 ? P.lane + .2 : b.y; vmax = dx > 7 ? 9 : 7; }
       }
       if (inPit && !(c.wantPit && c.x < b.x + 1)) { tx = c.x + 4; ty = c.x < P.island[1] ? P.lane : -14.4; }
       if (inPit && !c.fire) for (const o of this.cars) if (o !== c && o.pit && o.x > c.x + 1.5 && o.x < c.x + 9) {   // anche il computer, ogni tanto, va a rompere la sosta agli altri

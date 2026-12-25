@@ -77,6 +77,7 @@ class Quadro:
             for e in np.arange(-HW + .3, HW - .3, .16): X, Y = px(*(s.c[q] + s.n[q] * e), float(gz(0, s.c[q][1] + s.n[q][1] * e))); s.put(X, Y, (76, 76, 76))
         for x in np.arange(-19.4, 19.5, .2):                                           # riga gialla dell'ingresso box
             if x < PIT['island'][0] or x > PIT['island'][1]: X, Y = px(x, -13.35); s.put(X, Y, (232, 208, 32))
+        X, Y = px(4.6, M['start']['y']); X, Y = int(X), int(Y); k = s.img.copy(); s.text('INDY 500', X, Y - 6, (212, 212, 212)); q = (s.r.random((HH, W)) < .14); s.img[q] = k[q]   # scritta consumata sull'asfalto
         X, Y = px(M['start']['x'], M['start']['y'] - HW)                               # traguardo: scacchi obliqui come una volta
         for j in range(int(HW * 2 * math.sin(E) * K) - 1):
             for i in range(5): s.put(X - 4 + i + j * .42, Y - j - 1, WHI if (i + j) // 2 % 2 else BLK)
@@ -84,8 +85,8 @@ class Quadro:
             gx, gy = s.grid(k); a, b = px(gx + 2.2, gy + 1.05)[0], px(0, gy + 1.05)[1]; c = px(0, gy - 1.05)[1]; [s.put(a, y, WHI) for y in range(int(b), int(c) + 1)]; [s.put(a - i, y, WHI) for i in range(5) for y in (int(b), int(c))]
         for k, (bx, by) in enumerate(PIT['boxes']):                                    # piazzole a parallelogramma
             X, Y = px(bx, by); col = LIV[k][1]
-            for j in range(9):
-                for i in range(20): s.put(X - 11 + i + (8 - j) * .5, Y - 4 + j, col)
+            for j in range(11):
+                for i in range(23): s.put(X - 13 + i + (10 - j) * .5, Y - 5 + j, col)
     @staticmethod
     def grid(k): return M['start']['x'] - 3.4 - (k // 2) * 5.2 - (k % 2) * 2.2, M['start']['y'] + (1.45 if k % 2 == 0 else -1.45)
 
@@ -100,9 +101,9 @@ class Quadro:
     def walls(s):
         for sg in (1, -1):
             P = s.c + s.n * WALL * sg; P = np.concatenate([P + (np.roll(P, -1, 0) - P) * f for f in (0, .5)]); d, i = s.tree.query(P); ok = d > WALL - .12
-            if sg > 0: ok &= ~((np.abs(P[:, 0]) < 18.9) & (P[:, 1] < -10.5))
+            if sg > 0: ok &= ~((np.abs(P[:, 0]) < 19.2) & (P[:, 1] < -10.5))
             s.wallpts(P[ok]); s.curva = s.curva if sg < 0 and hasattr(s, 'curva') else None
-        (a, t0), (b, t) = (-18.9, -12.2), (-15, PIT['top']); L = lambda p, q, n: np.linspace(p, q, n)
+        (a, t0), (b, t) = (-19.2, -12.2), (-15, PIT['top']); L = lambda p, q, n: np.linspace(p, q, n)
         s.wallpts(L((a, t0), (b, t), 60)); s.wallpts(L((b, t), (-b, t), 330)); s.wallpts(L((-b, t), (-a, t0), 60))
         i0, i1 = PIT['island']; y0 = PIT['line'] + .1; x0, Y0 = px(i0, y0); x1, _ = px(i1, y0)      # isola tra pista e box, con la gente sopra
         def isl():
@@ -246,11 +247,10 @@ class Quadro:
             s.rect(X - 14, Y - 21, X + 15, Y, BLK, y); s.rect(X - 14, Y - 24, X + 15, Y - 21, (176, 60, 48), y); s.rect(X - 6, Y - 66, X + 7, Y - 21, BLK, y); s.rect(X - 6, Y - 69, X + 7, Y - 66, (176, 60, 48), y); s.rect(X - 6, Y - 66, X - 5, Y - 21, INK, y); s.rect(X - 14, Y - 21, X - 13, Y, INK, y); s.rect(X + 14, Y - 21, X + 15, Y, (12, 12, 12), y)
         s.later(y, f); s.busy.append((x, y + 1, 3.4)); return [X, Y]
     def house(s):
-        X, Y = px(0, 0, 3); dep = H_Y; s.later(-5.6, lambda: s.stamp(Image.open(f'{SRC}/casa.png'), X - 64, Y - 56, -7.0)); by = px(0, -6.6, M['house']['floor1_z'] * 1.2)[1]
+        h, dy = M['house'], M['house']['dy']; X, Y = px(0, dy, 3); s.later(H_Y, lambda: s.stamp(Image.open(f'{SRC}/casa.png'), X - 64, Y - 56, H_Y)); by = px(0, h['y'][0] - 1.5 + dy, h['floor1_z'])[1]
         def f(): 
-            for q in range(-44, 10, 3): s.r.random() < .75 and (s.put(X + q, by - 4, CROWD[s.r.integers(8)], -7.0), s.put(X + q, by - 5, (255, 180, 140), -7.0))
-            t = 'INDY 500'; s.text(t, X - 23, int(Y) - 14, WHI, -7.0, (96, 24, 16))
-        s.later(-5.7, f)
+            for q in range(-39, 10, 3): s.r.random() < .75 and (s.put(X + q, by - 4, CROWD[s.r.integers(8)], H_Y), s.put(X + q, by - 5, (255, 180, 140), H_Y))
+        s.later(H_Y - .01, f)
         # tettoia con la jeep
         x0, x1, y0, y1 = M['props']['carport']; a, b = px(x0, y0)[0], px(x1, y0)[0]; jx, jy = px((x0 + x1) / 2 + .4, y0 + 1.3)
         s.busy.append(((x0 + x1) / 2, (y0 + y1) / 2, 3.2)); s.later(y0 + .6, lambda: s.stamp(Image.open(f'{SRC}/jeep.png'), jx - 16, jy - 15, y0)); g = (112, 112, 104)
@@ -258,12 +258,12 @@ class Quadro:
             t0 = px(0, y0 + 1.6, 3.0)[1]; t1 = px(0, y1, 3.4)[1]; [s.rect(q, t0, q + 1, px(0, y0)[1], g, y0) for q in (a, b)]
             for j in range(int(t1), int(t0)): s.rect(a - 1, j, b + 2, j + 1, [(148, 180, 132), (120, 152, 108)][(j - int(t1)) // 2 % 2], y0)
             s.rect(a - 1, t0, b + 2, t0 + 1, (72, 96, 64), y0)
-        s.later(y0 + .5, tet); X2, Y2 = px(8.9, -6.4); s.later(-6.4, lambda: s.art(['..rrr..', '.rrrrr.', 'rrrrrrr', '.dddkd.', '.dddkd.'], {'r': (255, 60, 40), 'd': (140, 0, 0), 'k': BLK}, X2, Y2, -6.4))   # cuccia
-        X3, Y3 = px(-9.4, -6.6); s.later(-6.6, lambda: s.art(['w.w...', 'www..w', 'wwwwww', '.w..w.'], {'w': WHI}, X3, Y3, -6.6))                       # il gatto bianco
+        s.later(y0 + .5, tet); X2, Y2 = px(8.3, -4.1); s.later(-4.1, lambda: s.art(['..rrr..', '.rrrrr.', 'rrrrrrr', '.dddkd.', '.dddkd.'], {'r': (255, 60, 40), 'd': (140, 0, 0), 'k': BLK}, X2, Y2, -4.1))   # cuccia
+        X3, Y3 = px(-8.7, -3.8); s.later(-3.8, lambda: s.art(['w.w...', 'www..w', 'wwwwww', '.w..w.'], {'w': WHI}, X3, Y3, -3.8))                       # il gatto bianco
     def finish(s, y=None):
         for y, f in sorted(s.todo, key=lambda t: -t[0]): f()
         s.todo = []
-H_Y = -7.
+H_Y = -4.35
 LIV = [((140, 0, 0), (224, 0, 0), (255, 72, 40)), ((176, 124, 0), (240, 208, 16), (255, 252, 120)), ((44, 52, 160), (92, 104, 240), (160, 172, 255)), ((0, 92, 8), (12, 172, 12), (112, 244, 40)), ((136, 136, 136), (208, 208, 208), (255, 255, 255))]
 SEC = [(255, 255, 255), (32, 32, 32), (255, 255, 255), (255, 236, 24), (255, 96, 0)]
 
@@ -277,13 +277,13 @@ def paint(l):
     ang = np.degrees(np.arctan2(*(np.roll(s.c, -4, 0) - np.roll(s.c, 4, 0)).T[::-1])) % 360
     for a, t, col in C['sign']:                                                        # dove la pista corre piu' verticale
         d = np.abs((ang - a + 180) % 360 - 180) + 1.2 * np.abs(s.c[:, 1] - 3); m = len(t) * 3 + 4; d[np.abs(px(s.c[:, 0], 0)[0] - W / 2) > W / 2 - max(m, 26)] += 40; s.sign(int(d.argmin()), t, col)
-    s.mulberry(*C['gelso']); s.busy.append((*C['gelso'], 2)); s.conifer(17.2, -7.6, 1.9, 7) if s.free(17.2, -7.2, .6) else s.conifer(12.8, -.6, 1.8, 7); s.busy.append((13, -1, 2))
+    s.mulberry(*C['gelso']); s.busy.append((*C['gelso'], 2)); T = (17.6, -4.2) if s.free(17.6, -4.2, .8) else (12.6, 2.6); s.conifer(*T, 1.8, 7); s.busy.append((*T, 2))
     for q in C['tent']: s.tent(*q)
     for i, q in enumerate(C['tw']): s.free(*q, .3) and s.tower(*q, [(YEL, YEL), (WHI, BLK), (GRE, GRE), (RED, WHI)][i % 4])
     for i, q in enumerate(C['truck']): s.free(q[0], q[1], .9) and s.free(q[0] + 4, q[1], .7) and s.truck(*q, [(196, 0, 0), (88, 96, 216), (224, 192, 24), (12, 156, 12)][i % 4])
     for q in C['stand']: s.stand(*q)
     for q in C['park']: s.parking(*q)
-    s.gente(-14, 4, 16, 4, 5); s.gente(13, 3, 14, 3, 5); s.gente(0, 8, 14, 9, 1.4); s.gente(-14, -6.4, 9, 1.5, .5); s.forest()
+    s.gente(-14, 4, 16, 4, 5); s.gente(13, 3, 14, 3, 5); s.gente(0, 8, 14, 9, 1.4); s.gente(-9.6, -3.4, 6, 1.2, .5); s.forest()
     # pubblico sotto il rettilineo e cabina dello starter
     for x in range(2, W, 2):
         for j in (0, 1): s.later(-21.4 - j, lambda x=x, j=j: s.r.random() < .8 and s.person(x + j, 211 + j * 3, -21.4 - j))
@@ -310,7 +310,7 @@ if __name__ == '__main__':
     R = [('casa', 'giorno'), ('gelso', 'giorno'), ('cancello', 'tramonto'), ('gelso', 'notte')]
     for l in dict.fromkeys(a for a, _ in R):
         s, info = paint(l); A['dep'][l] = b64(Image.fromarray(np.where(s.dep > 90, 255, np.clip((s.dep + 25) * 4, 0, 254)).astype(np.uint8))); A['tower'] = info
-        lit = np.clip(1.5 - (s.d - WALL) / 1.6, 0, 1) + s.pit; lit = np.maximum(lit, np.clip(1.9 - np.hypot(s.gx / 9.5, (s.gy + 5.5) / 5), 0, 1)); lit[s.dep == H_Y] = 1
+        lit = np.clip(1.5 - (s.d - WALL) / 1.6, 0, 1) + s.pit; lit = np.maximum(lit, np.clip(1.9 - np.hypot(s.gx / 9.5, (s.gy + 3) / 5), 0, 1)); lit[s.dep == H_Y] = 1
         for a, w in R:
             if a != l: continue
             im = Image.fromarray(mood(s.img, lit, w)); k = f'{l}_{w}'; q = im.quantize(255, dither=0) if len(im.getcolors(99999)) > 255 else im.convert('P', palette=Image.ADAPTIVE, colors=255); A['bg'][k] = b64(q)

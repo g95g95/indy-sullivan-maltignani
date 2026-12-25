@@ -69,10 +69,10 @@ def house():
     stucco, brick, brick2, green, brown, glass, white, dark = F(156, 148, 140), F(255, 208, 88), F(228, 168, 52), F(84, 132, 24), F(140, 64, 24), F(36, 44, 84), F(255, 255, 255), F(36, 36, 36)
     box(x0 + .5, x1 - .5, y0 + .35, y1, 0, z1, stucco); box(x0, x1, y0, y1, z1, z1 + .4, green); box(x0, x1, y0, y1, z1 + .4, ze - .55, brick); box(x0, x1, y0, y1, ze - .55, ze, green)
     for i in range(0, 9): z = z1 + .55 + i * .32; z < ze - .7 and box(x0 - .01, x1 + .01, y0 - .02, y0, z, z + .13, brick2)
-    for c in (-4.6, -1.2, 3.9, 6.3): box(c - .85, c + .85, y0 - .06, y0, z1 + .55, ze - .7, brown); box(c - .5, c + .5, y0 - .1, y0, z1 + .8, ze - 1.0, glass)
+    for c in (-4.0, -1.0, 3.2, 5.4): box(c - .85, c + .85, y0 - .06, y0, z1 + .55, ze - .7, brown); box(c - .5, c + .5, y0 - .1, y0, z1 + .8, ze - 1.0, glass)
     yb = y0 + .35                                                                   # piano terra: qui c'e' l'officina
-    for a, b in ((-7.4, -4.4), (-3.4, -.4), (.8, 3.8)): box(a, b, yb - .06, yb, 0, 2.5, dark); box(a + .2, b - .2, yb - .1, yb, 2.0, 2.4, white)
-    box(5.2, 6.6, yb - .06, yb, 1.1, 2.3, brown)
+    for a, b in ((-6.2, -3.7), (-2.8, -.3), (.6, 3.1)): box(a, b, yb - .06, yb, 0, 2.5, dark); box(a + .2, b - .2, yb - .1, yb, 2.0, 2.4, white)
+    box(4.4, 5.5, yb - .06, yb, 1.1, 2.3, brown)
     # balcone con ringhiera a doghe
     by, bx = y0 - 1.5, x0 - 1.2; box(bx, 2.2, by, y0, z1 - .3, z1, green); box(bx, 2.2, by - .02, by + .05, z1, z1 + .22, brown); box(bx, 2.2, by - .02, by + .05, z1 + .95, z1 + 1.15, brown); n = int((2.2 - bx) / .4)
     for i in range(n): x = bx + i * .4; box(x, x + .2, by, by + .05, z1, z1 + 1, white)
@@ -82,7 +82,14 @@ def house():
     for k, (p, q, r, t) in P.items():
         for i in range(rows):
             f0, f1 = i / rows, (i + 1) / rows; L = lambda u, v, f: (u[0] + (v[0] - u[0]) * f, u[1] + (v[1] - u[1]) * f, ze + .12 + rh * f); mesh([L(p, t, f0), L(q, r, f0), L(q, r, f1), L(p, t, f1)], [(0, 1, 2, 3)], F(*C[k][i % 2]))
-    box(r0, r1, cy - .16, cy + .16, ze + rh, ze + rh + .3, F(255, 172, 120)); box(3.6, 4.7, 1.4, 2.4, ze + 1, ze + 3.1, brick); box(3.4, 4.9, 1.2, 2.6, ze + 3.1, ze + 3.4, F(120, 112, 108))
+    box(r0, r1, cy - .16, cy + .16, ze + rh, ze + rh + .3, F(255, 172, 120)); box(3.2, 4.2, 1.2, 2.1, ze + .8, ze + 2.7, brick); box(3.0, 4.4, 1.0, 2.3, ze + 2.7, ze + 3.0, F(120, 112, 108))
+    p = lambda x, f, h: (x, c + (cy - c) * f - h * .3, ze + .12 + rh * f + h)              # pannelli solari sulla falda sud, due file
+    for f0, f1, n in ((.09, .46, 6), (.51, .88, 4)):
+        w = 1.6; X = -n * w / 2; mesh([p(X - .1, f0 - .02, .12), p(-X + .1, f0 - .02, .12), p(-X + .1, f1 + .02, .12), p(X - .1, f1 + .02, .12)], [(0, 1, 2, 3)], F(208, 216, 232))
+        for i in range(n):
+            for j in range(2):
+                a0 = f0 + (f1 - f0) * j / 2; a1 = f0 + (f1 - f0) * (j + 1) / 2 - .035; u0, u1 = X + i * w + .02, X + i * w + w - .2; mesh([p(u0, a0, .16), p(u1, a0, .16), p(u1, a1, .16), p(u0, a1, .16)], [(0, 1, 2, 3)], F(*((20, 36, 108), (32, 56, 148))[(i + j) % 2]))
+            u = X + i * w + .3; g = f1 - .06; mesh([p(u, g - .14, .2), p(u + .3, g - .14, .2), p(u + .8, g, .2), p(u + .5, g, .2)], [(0, 1, 2, 3)], F(132, 180, 255))
     shoot(f'{OUT}/casa.png', 128, 112, (0, 0, 3)); pixels(f'{OUT}/casa.png', 128, 112)
 def jeep():                                                                        # la jeep rossa sotto la tettoia, muso a sud-est
     reset(); r = flat([(140, 0, 0), (208, 0, 0), (255, 60, 40)]); g = flat([(36, 44, 84), (60, 84, 160), (152, 168, 255)]); t = flat([(24, 24, 24)]); k = flat([(60, 60, 60)])
