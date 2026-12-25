@@ -10,11 +10,11 @@ Serve solo un browser: `cd game && python3 -m http.server`, poi apri `http://loc
 
 | | Sterzo | Gas / freno | Turbo |
 |---|---|---|---|
-| Giocatore 1 | ← → | ↑ / ↓ | Spazio |
+| Giocatore 1 | ← → | ↑ / ↓ | Invio o Spazio |
 | Giocatore 2 | A D | W / S | Q |
 | Giocatore 3 | J L | I / K | O |
 
-Vanno anche gamepad e telefono (levetta o frecce, gas automatico). `P` mette in pausa.
+Da 1 a 3 persone sullo stesso schermo; da soli valgono sia le frecce sia WASD. Vanno anche gamepad e telefono (levetta o frecce, gas automatico). `P` mette in pausa.
 
 - **Campionato**: 4 prove (anello di casa e giro del gelso; pomeriggio, tramonto, notturna) contro 4 avversari.
 - **Box**: un pieno non basta. Entra piano nei riquadri gialli davanti alla porta; turbo per ripartire prima.

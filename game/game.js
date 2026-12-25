@@ -83,7 +83,8 @@
   { const s = $('stick'), kn = s.firstElementChild, mv = e => { const r = s.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = 1 - (e.clientY - r.top) / r.height * 2; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } tch.sx = x; tch.sy = y; tch.on = Math.min(1, l) > .22 ? 1 : 0; kn.style.transform = `translate(${x * 70}%,${-y * 70}%)`; }; s.addEventListener('pointerdown', e => { e.preventDefault(); try { s.setPointerCapture(e.pointerId); } catch (_) { } mv(e); s._d = 1; }); s.addEventListener('pointermove', e => { if (s._d) mv(e); }); for (const n of ['pointerup', 'pointercancel']) s.addEventListener(n, () => { s._d = 0; tch.on = tch.sx = tch.sy = 0; kn.style.transform = ''; }); }
   addEventListener('contextmenu', e => e.preventDefault());
   function readInput(i) {
-    const k = KEYS[i], I = { steer: (keys[k[0]] ? 1 : 0) - (keys[k[1]] ? 1 : 0), gas: keys[k[2]] ? 1 : 0, brake: keys[k[3]] ? 1 : 0, turbo: k[4].some(q => keys[q]) ? 1 : 0 }, c = race.cars[i];
+    const c = race.cars[i], solo = cfg.players === 1, sets = solo ? KEYS.slice(0, 2) : [KEYS[i]], any = n => sets.some(k => [].concat(k[n]).some(q => keys[q])) ? 1 : 0;   // da soli valgono sia le frecce sia WASD
+    const I = { steer: any(0) - any(1), gas: any(2), brake: any(3), turbo: any(4) };
     if (i === 0 && touching()) { if (cfg.stick) { if (tch.on) { I.steer = Sim.clamp(Sim.wrap(Math.atan2(tch.sy / SE, tch.sx) - c.a) * 2.8, -1, 1); I.gas = tch.b ? 0 : 1; } } else { I.steer += tch.l - tch.r; I.gas = tch.b ? 0 : 1; } if (tch.b) I.brake = 1; if (tch.t) I.turbo = 1; }
     let pads = []; try { pads = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(Boolean); } catch (e) { } const g = pads[i]; if (g) { const x = g.axes[0] || 0, B = n => g.buttons[n] && g.buttons[n].value > .3; if (Math.abs(x) > .15) I.steer = -x; if (B(14)) I.steer = 1; if (B(15)) I.steer = -1; if (B(0) || B(7)) I.gas = 1; if (B(1) || B(6)) I.brake = 1; if (B(2) || B(5)) I.turbo = 1; }
     I.steer = Sim.clamp(I.steer, -1, 1); return I;
@@ -95,7 +96,7 @@
   let hudT = 0;
   function hud() {
     const n = Math.max(...race.cars.filter(c => c.human || demo).map(c => c.lap)); $('lap').textContent = demo ? 'demo' : Math.min(race.laps, n + 1) + '/' + race.laps; const lead = race.order[0];
-    $('rank').innerHTML = race.order.map((c, i) => `<li class="${c.human ? 'me' : ''}" style="--c:${COL[c.i]}"><b>${i + 1}</b><span>${esc(c.name)}</span><em>${c.pit ? 'box' : c.done ? c.time.toFixed(1) : i ? '+' + Math.max(0, (lead.prog - c.prog) / race.track.N).toFixed(1) : ''}</em></li>`).join('');
+    $('rank').innerHTML = race.order.map((c, i) => `<li class="${c.human ? 'me' : ''}" style="--c:${COL[c.i]}"><b>${i + 1}</b><span>${esc(c.human ? c.name : c.name.split(' ').pop())}</span><em>${c.pit ? 'box' : c.done ? c.time.toFixed(1) : i ? '+' + Math.max(0, (lead.prog - c.prog) / race.track.N).toFixed(1) : ''}</em></li>`).join('');
     const g = (l, v, k, low) => `<div class="g ${low ? 'low' : ''}" style="--v:${v};--k:${k}">${l}<i></i></div>`;
     $('cards').innerHTML = demo ? '' : race.cars.filter(c => c.human).map(c => `<div class="card" style="--c:${COL[c.i]}"><h3>${esc(c.name)}<b>${c.turbos} turbo</b></h3>${g('Benzina', c.fuel, '#d08a12', c.fuel < 22)}${g('Gomme', c.tyre, '#4d6227', c.tyre < 20)}${g('Danni', c.dmg, '#c4161c', c.dmg > 80)}</div>`).join('');
   }
@@ -105,24 +106,25 @@
   function ui(html, cls = '') { const u = $('ui'); u.className = cls; u.innerHTML = `<div class="panel">${html}</div>`; u.hidden = false; u.scrollTop = 0; document.body.classList.toggle('stick', cfg.stick); }
   const on = (id, f) => { $(id).onclick = () => { Snd.init(); Snd.play('click'); f(); }; };
   const opts = (key, list, names) => list.map((v, i) => `<button class="opt" data-k="${key}" data-i="${i}" aria-pressed="${cfg[key] === v}">${names ? names[i] : v}</button>`).join('');
+  const KEYTXT = ['<kbd>↑ ↓ ← →</kbd> turbo <kbd>Invio</kbd>', '<kbd>W A S D</kbd> turbo <kbd>Q</kbd>', '<kbd>I J K L</kbd> turbo <kbd>O</kbd>'];
   function title() {
     demo = true; champ = null; paused = false; const L = { players: [1, 2, 3], level: ['Facile', 'Medio', 'Tosto'], laps: [5, 8, 12], stick: [true, false] };
     ui(`<h1>Indy Sullivan 500</h1><p>Gran Premio Maltignani: cinque monoposto intorno a casa, in senso antiorario. Occhio al gelso.</p>
-      <div class="row"><span>Giocatori</span>${opts('players', L.players)}</div><div class="row"><span>Avversari</span>${opts('level', L.level)}</div><div class="row"><span>Giri</span>${opts('laps', L.laps)}</div>${touching() ? `<div class="row"><span>Sterzo</span>${opts('stick', L.stick, ['Levetta', 'Frecce'])}</div>` : ''}
+      <div class="row"><span>Giocatori</span>${opts('players', L.players)}</div>${touching() && cfg.players > 1 ? '<p>Il touch guida la prima auto: per gli altri serve una tastiera o un gamepad.</p>' : ''}<p class="keys">${KEYTXT.slice(0, cfg.players).map((k, i) => `<span style="--c:${COL[i]}">${cfg.players > 1 ? 'Indy ' + (i + 1) + ': ' : ''}${k}</span>`).join('')}</p><div class="row"><span>Avversari</span>${opts('level', L.level)}</div><div class="row"><span>Giri</span>${opts('laps', L.laps)}</div>${touching() ? `<div class="row"><span>Sterzo</span>${opts('stick', L.stick, ['Levetta', 'Frecce'])}</div>` : ''}
       <div class="row"><button class="go" id="goC">Campionato</button><button class="go alt" id="goS">Gara singola</button><button class="opt" id="goH">Come si gioca</button></div>`, 'title');
     $('ui').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { cfg[b.dataset.k] = L[b.dataset.k][b.dataset.i]; store.cfg = cfg; save(); Snd.init(); Snd.play('click'); title(); }); on('goC', newChamp); on('goS', pickTrack); on('goH', help);
     if (!race || !race._demo || race.over) startDemo();
   }
   function help() {
     ui(`<h2>Come si gioca</h2><p>Un pieno non basta per finire: prima o poi devi fermarti ai <b>box</b>, il riquadro giallo davanti alla porta. Entra piano: i meccanici rimettono benzina, gomme e carrozzeria. Premi turbo per ripartire prima.</p><p>Muri e tamponamenti fanno danni: a 100% il motore va a fuoco e arranchi. In discesa dal cancello si vola, sulla ghiaia si scoda, sul travertino si tiene.</p>
-      <p>${touching() ? 'Levetta: punti dove vuoi andare e l\'auto accelera da sola. Tasti Freno e Turbo a destra.' : '<b>1</b> frecce e <kbd>Spazio</kbd> turbo &nbsp; <b>2</b> <kbd>WASD</kbd> e <kbd>Q</kbd> &nbsp; <b>3</b> <kbd>IJKL</kbd> e <kbd>O</kbd>. Vanno anche i gamepad. <kbd>P</kbd> pausa.'}</p><button class="go" id="ok">Capito</button>`); on('ok', title);
+      <p>${touching() ? 'Levetta: punti dove vuoi andare e l\'auto accelera da sola. Tasti Freno e Turbo a destra.' : 'Fino a tre sullo stesso schermo. Rosso: frecce e turbo con <kbd>Invio</kbd> o <kbd>Spazio</kbd>. Giallo: <kbd>WASD</kbd> e <kbd>Q</kbd>. Blu: <kbd>IJKL</kbd> e <kbd>O</kbd>. Vanno anche i gamepad. <kbd>P</kbd> pausa.'}</p><button class="go" id="ok">Capito</button>`); on('ok', title);
   }
   function pickTrack() { ui(`<h2>Scegli la pista</h2><div class="shop">${RACES.map((r, i) => `<button id="t${i}"><b>${r.n}</b><small>${r.s}</small><small>${store.best && store.best[r.l] ? 'Record ' + store.best[r.l].toFixed(2) + ' s' : 'Nessun record'}</small></button>`).join('')}</div><button class="opt" id="back">Indietro</button>`); RACES.forEach((r, i) => on('t' + i, () => { single = true; champ = makeChamp(); champ.race = i; go(); })); on('back', title); }
   function makeChamp() { const L = LEVEL[cfg.level], n = cfg.players; return { race: 0, cars: COL.map((c, i) => ({ i, human: i < n, name: i < n ? (n > 1 ? 'Indy ' + (i + 1) : 'Indy') : AI[i - n + (n - 1)] || AI[i - n], skill: i < n ? 0 : L[i - n], kit: Sim.freshKit(), cash: 100, pts: 0, wins: 0 })) }; }
   function newChamp() { single = false; champ = makeChamp(); officina(); }
   function officina(k = 0) {
     const hs = champ.cars.filter(c => c.human), c = hs[k], r = RACES[champ.race]; if (!c) { champ.cars.filter(q => !q.human).forEach(aiShop); return go(); }
-    const draw = () => { ui(`<div class="row" style="margin:0"><h2>Officina${hs.length > 1 ? ' di ' + esc(c.name) : ''}</h2><span class="cash" style="width:auto">€ ${c.cash}K</span></div><p>Prova ${champ.race + 1} di ${RACES.length}: ${r.n}, ${r.s.toLowerCase()}. ${cfg.laps} giri.</p>
+    const draw = () => { ui(`<div class="row" style="margin:0"><h2>Officina${hs.length > 1 ? ' di ' + esc(c.name) : ''}</h2><span class="cash" style="width:auto">€ ${c.cash}K</span></div><p>Prova ${champ.race + 1} di ${RACES.length}: ${r.n}, ${r.s.toLowerCase()}. ${cfg.laps} giri.${hs.length > 1 ? ' Comandi: ' + KEYTXT[k] : ''}</p>
         <div class="shop">${Sim.UPGRADES.map(u => { const v = c.kit[u.id], full = v >= u.max; return `<button id="u_${u.id}" ${full || c.cash < u.cost ? 'disabled' : ''}><b><span>${u.name}</span><span>${full ? 'max' : '€' + u.cost + 'K'}</span></b><small>${u.info}</small>${u.id === 'turbo' ? `<small>Ne hai ${v}</small>` : `<span class="pips">${[0, 1, 2, 3, 4].map(i => `<i class="${i < v ? 'y' : ''}"></i>`).join('')}</span>`}</button>`; }).join('')}</div>
         <div class="row" style="margin:0"><button class="go" id="ok">${k + 1 < hs.length ? 'Tocca a ' + esc(hs[k + 1].name) : 'In griglia'}</button><button class="opt" id="quit">Abbandona</button></div>`);
       Sim.UPGRADES.forEach(u => $('u_' + u.id).onclick = () => { c.cash -= u.cost; c.kit[u.id] += u.id === 'turbo' ? 5 : 1; Snd.play('soldi'); draw(); }); on('ok', () => officina(k + 1)); on('quit', title); }; draw();
