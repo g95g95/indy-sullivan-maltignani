@@ -95,7 +95,7 @@
   /* ------------------------------------------------ pannelli laterali */
   let hudT = 0;
   function hud() {
-    const n = Math.max(...race.cars.filter(c => c.human || demo).map(c => c.lap)); $('lap').textContent = demo ? 'demo' : Math.min(race.laps, n + 1) + '/' + race.laps; const lead = race.order[0];
+    const n = Math.max(0, ...race.cars.filter(c => c.human || demo).map(c => c.lap)); $('lap').textContent = demo ? 'demo' : Math.min(race.laps, n + 1) + '/' + race.laps; const lead = race.order[0];
     $('rank').innerHTML = race.order.map((c, i) => `<li class="${c.human ? 'me' : ''}" style="--c:${COL[c.i]}"><b>${i + 1}</b><span>${esc(c.human ? c.name : c.name.split(' ').pop())}</span><em>${c.pit ? 'box' : c.done ? c.time.toFixed(1) : i ? '+' + Math.max(0, (lead.prog - c.prog) / race.track.N).toFixed(1) : ''}</em></li>`).join('');
     const g = (l, v, k, low) => `<div class="g ${low ? 'low' : ''}" style="--v:${v};--k:${k}">${l}<i></i></div>`;
     $('cards').innerHTML = demo ? '' : race.cars.filter(c => c.human).map(c => `<div class="card" style="--c:${COL[c.i]}"><h3>${esc(c.name)}<b>${c.turbos} turbo</b></h3>${g('Benzina', c.fuel, '#d08a12', c.fuel < 22)}${g('Gomme', c.tyre, '#4d6227', c.tyre < 20)}${g('Danni', c.dmg, '#c4161c', c.dmg > 80)}</div>`).join('');
