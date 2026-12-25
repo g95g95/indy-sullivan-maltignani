@@ -6,7 +6,9 @@ Gioco arcade di corse a schermo fisso, omaggio a *Danny Sullivan's Indy Heat* (L
 
 ## Giocare
 
-Serve solo un browser: `cd game && python3 -m http.server`, poi apri `http://localhost:8000`.
+**Online: https://g95g95.github.io/indy-sullivan-maltignani/**
+
+In locale serve solo un browser: `cd game && python3 -m http.server`, poi apri `http://localhost:8000`.
 
 | | Sterzo | Gas / freno | Turbo |
 |---|---|---|---|
