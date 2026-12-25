@@ -20,7 +20,9 @@ Da 1 a 3 persone sullo stesso schermo; da soli valgono sia le frecce sia WASD. V
 
 - **Campionato**: 4 prove su 3 circuiti (anello di casa, giro del gelso, discesa del cancello; pomeriggio, tramonto, notturna) contro gli avversari guidati dal computer.
 - **Box**: un pieno non basta. Quando lampeggia `PIT NOW!` entra nella corsia davanti a casa e fermati sulla piazzola del tuo colore; turbo per ripartire prima.
-- **Danni**: muri e botte. A 100% il motore prende fuoco e si arranca fino ai box.
+- **Soste interrotte**: chi è fermo in piazzola si può speronare. La sosta salta e si riparte con quello che si è caricato fin lì. Lo può fare chiunque, computer compreso.
+- **Fuoco**: una botta forte, o l'ennesima, e l'auto s'incendia. C'è circa un giro per arrivare ai box, dove la spengono; altrimenti scoppia, resta ferma finché non arriva il commissario con l'estintore e riparte ammaccata. Nessuno viene eliminato.
+- **Durata del GP**: 5, 10 o 15 giri. Nei GP lunghi servono più soste.
 - **Officina**: tra una gara e l'altra si spendono i premi in gomme, motore, freni, consumi, meccanici, turbo.
 
 ## Com'è fatto
