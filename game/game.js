@@ -1,75 +1,87 @@
 /* INDY SULLIVAN 500 - grafica, comandi, schermate. La gara vera sta in sim.js */
 {
   'use strict';
-  const $ = id => document.getElementById(id), MAP = window.MAP, W = 1600, H = 1200, V = MAP.view, K = W / V.width_m, E = V.elev_deg * Math.PI / 180, SE = Math.sin(E), CE = Math.cos(E);
-  const COL = ['#d01c1c', '#f2b90f', '#1c55c4', '#1f9a4a', '#eeeae0'], AI = ['Zia Travertina', 'Geom. Ghiaia', 'Don Cedro', 'Rag. Gelso'];
-  const RACES = [{ l: 'corto', w: 'giorno', n: 'Anello di casa', s: 'Pomeriggio' }, { l: 'giardino', w: 'giorno', n: 'Giro del gelso', s: 'Pomeriggio' }, { l: 'corto', w: 'tramonto', n: 'Anello di casa', s: 'Tramonto' }, { l: 'giardino', w: 'notte', n: 'Giro del gelso', s: 'Notturna' }];
+  const $ = id => document.getElementById(id), ART = window.ART, MAP = ART.map, V = MAP.view, W = V.w, H = V.h, K = W / V.width_m, E = V.elev_deg * Math.PI / 180, SE = Math.sin(E), CE = Math.cos(E);
+  const COL = ['#e81010', '#f0d010', '#6c78f8', '#14b414', '#dcdcdc'], AI = ['Zia Travertina', 'Geom. Ghiaia', 'Don Cedro', 'Rag. Gelso'];
+  const RACES = [{ l: 'casa', w: 'giorno', n: 'Anello di casa', s: 'Pomeriggio' }, { l: 'gelso', w: 'giorno', n: 'Giro del gelso', s: 'Pomeriggio' }, { l: 'cancello', w: 'tramonto', n: 'Discesa del cancello', s: 'Tramonto' }, { l: 'gelso', w: 'notte', n: 'Giro del gelso', s: 'Notturna' }];
   const LEVEL = { Facile: [.52, .42, .34, .26], Medio: [.8, .7, .6, .5], Tosto: [1, .94, .88, .8] };
-  const ctx = {}; for (const c of ['bg', 'dyn', 'fg', 'top']) ctx[c] = $(c).getContext('2d');
-  const px = (x, y, z) => [W / 2 + (x - V.center[0]) * K, H / 2 - ((y - V.center[1]) * SE + (z - V.center[2]) * CE) * K];
   let store = {}; try { store = JSON.parse(localStorage.getItem('indy500') || '{}'); } catch (e) { }
   const save = () => { try { localStorage.setItem('indy500', JSON.stringify(store)); } catch (e) { } };
-  const cfg = Object.assign({ players: 1, level: 'Medio', laps: 8, stick: true }, store.cfg);
-  let race = null, demo = true, paused = false, art = null, parts = [], tags = [], champ = null, acc = 0, lastT = 0, over = 0, track = null, after = null, single = false, shot = null;
+  const cfg = Object.assign({ players: 1, level: 'Medio', laps: 5, stick: true }, store.cfg);
+  let race = null, demo = true, paused = false, art = null, parts = [], tags = [], champ = null, acc = 0, lastT = 0, over = 0, track = null, after = null, single = false;
 
-  /* ------------------------------------------------ immagini */
-  const cache = {}; const img = u => cache[u] || (cache[u] = new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('manca ' + u)); i.src = u; }));
-  const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-  const TINT = { giorno: null, tramonto: ['rgba(120,45,30,.20)', 'rgba(20,12,45,.10)'], notte: ['rgba(8,14,44,.34)'] };
-  async function loadArt(r) {
-    const n = `assets/${r.l}_${r.w}`, [bg, mask, shade, cars] = await Promise.all([img(n + '.jpg'), img(n + '_mask.png'), img(n + '_shade.png'), img('assets/cars.webp')]);
-    ctx.bg.globalAlpha = 1; ctx.bg.drawImage(bg, 0, 0, W, H); const f = ctx.fg; f.globalCompositeOperation = 'source-over'; f.clearRect(0, 0, W, H); f.drawImage(mask, 0, 0, W, H); f.globalCompositeOperation = 'source-in'; f.drawImage(bg, 0, 0, W, H); f.globalCompositeOperation = 'source-over';
-    const lit = canvas(cars.width, cars.height), a = lit.getContext('2d'); a.drawImage(cars, 0, 0); a.globalCompositeOperation = 'source-atop'; for (const t of TINT[r.w] || []) { a.fillStyle = t; a.fillRect(0, 0, lit.width, lit.height); }
-    const dark = canvas(cars.width, cars.height), d = dark.getContext('2d'); d.drawImage(cars, 0, 0); d.globalCompositeOperation = 'source-in'; d.fillStyle = r.w === 'notte' ? '#050818' : '#10142a'; d.fillRect(0, 0, dark.width, dark.height);
-    let sh = null, ref = 1; try { const c = canvas(400, 300), q = c.getContext('2d', { willReadFrequently: true }); q.drawImage(shade, 0, 0); const D = q.getImageData(0, 0, 400, 300).data; sh = new Uint8Array(120000); for (let i = 0; i < sh.length; i++) sh[i] = D[i * 4]; ref = sh.slice().sort()[Math.floor(sh.length * (r.w === 'notte' ? .93 : .7))] || 1; } catch (e) { sh = null; }   // da file:// il browser vieta la lettura: si gioca lo stesso
-    return { r, lit, dark, sh, ref, night: r.w === 'notte' };
-  }
-  const light = (x, y) => { if (!art.sh) return 1; const i = Math.round(y / 4) * 400 + Math.round(x / 4); return Math.min(1, (art.sh[i] || 0) / art.ref); };
+  /* ------------------------------------------------ schermo: 320x240 pixel veri, scritti uno per uno */
+  const rgb = (r, g, b) => (255 << 24 | b << 16 | g << 8 | r) >>> 0, hx = h => rgb(parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16));
+  const small = document.createElement('canvas'); small.width = W; small.height = H; const sc = small.getContext('2d'), frameData = sc.createImageData(W, H), fb = new Uint32Array(frameData.data.buffer), out = $('scr'), oc = out.getContext('2d');
+  function fit() { const n = Math.max(1, Math.min(8, Math.ceil(out.clientWidth * (devicePixelRatio || 1) / W))); if (out.width !== W * n) { out.width = W * n; out.height = H * n; } oc.imageSmoothingEnabled = false; }   // pixel tutti uguali su ogni schermo
+  addEventListener('resize', fit);
+  const cache = {}, bitmap = u => cache[u] || (cache[u] = new Promise((ok, no) => { const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0); ok({ w: i.width, h: i.height, d: new Uint32Array(g.getImageData(0, 0, i.width, i.height).data.buffer) }); }; i.onerror = () => no(new Error('Immagine illeggibile')); i.src = 'data:image/png;base64,' + u; }));
+  async function loadArt(r) { const [bg, dep, ...cars] = await Promise.all([ART.bg[r.l + '_' + r.w], ART.dep[r.l], ...ART.cars].map(bitmap)); return { bg: bg.d.slice(), dep: dep.d.map(v => (v & 255) === 255 ? 9999 : (v & 255) - 100), cars, night: r.w === 'notte' }; }
+  const px = (x, y, z) => [W / 2 + (x - V.center[0]) * K, H / 2 - ((y - V.center[1]) * SE + (z - V.center[2]) * CE) * K];
+  /* dep = quanto e' a sud (x4) la cosa disegnata li': se sta piu' a sud dell'auto, la copre */
+  const dot = (x, y, c, dy) => { x |= 0; y |= 0; if (x >= 0 && x < W && y >= 0 && y < H && (dy == null || art.dep[y * W + x] > dy * 4)) fb[y * W + x] = c; };
+  const rect = (x, y, w, h, c) => { x |= 0; y |= 0; for (let j = Math.max(0, y); j < Math.min(H, y + h); j++) fb.fill(c, j * W + Math.max(0, x), j * W + Math.max(0, Math.min(W, x + w))); };
+  const glyph = {}; for (const k in ART.font) glyph[k] = [0, 1, 2, 3, 4].map(i => parseInt(ART.font[k].substr(i * 2, 2), 16));
+  const MINI = { A: '25755', B: '65656', C: '34443', D: '65556', E: '74647', F: '74644', G: '34553', I: '72227', K: '55655', L: '44447', M: '57755', N: '65555', O: '25552', P: '65644', R: '65655', S: '34216', T: '72222', U: '55557', V: '55552', X: '55255', 0: '75557', 1: '26227', 2: '71747', 3: '71317', 4: '55711', 5: '74717', 6: '74757', 7: '71122', 8: '75757', 9: '75717', '.': '00002', '!': '22202', '-': '00700', ':': '02020', '+': '02720' };
+  const mini = (s, x, y, c) => { for (const ch of s) { const g = MINI[ch]; if (g) for (let j = 0; j < 5; j++) for (let i = 0; i < 3; i++) if (+g[j] >> (2 - i) & 1) dot(x + i, y + j, c); x += 4; } };
+  function text(s, x, y, c, line, z = 1, sp = 6) { const pass = (o, q) => { let X = x; for (const ch of s) { const g = glyph[ch]; if (g) for (let i = 0; i < 5; i++) for (let j = 0; j < 7; j++) if (g[i] >> j & 1) rect(X + i * z - o, y + j * z - o, z + 2 * o, z + 2 * o, typeof q === 'function' ? q(j) : q); X += (ch === '.' ? sp - 2 : sp) * z; } }; if (line != null) pass(1, line); pass(0, c); }
+  const big = (s, y, c, z = 2) => text(s, W / 2 - s.length * 3 * z, y, c, BLK, z);
+  const BLK = rgb(24, 24, 24), WHT = rgb(255, 255, 255), GRY = rgb(156, 156, 156), YEL = rgb(255, 240, 40), LIM = rgb(128, 244, 20), ORA = rgb(255, 132, 20), LIV = ART.liv.map(l => l.map(c => rgb(...c)));
+  const fire = j => [YEL, YEL, rgb(255, 204, 20), rgb(255, 168, 20), ORA, rgb(240, 84, 20), rgb(224, 40, 20)][j];
 
-  /* ------------------------------------------------ disegno */
-  const ground = (c, x, y, z, a) => { const p = px(x, y, z); c.setTransform(K, 0, 0, K * SE, p[0], p[1]); c.rotate(-a); };
-  const glow = (() => { const c = canvas(256, 128), g = c.getContext('2d'), r = g.createRadialGradient(20, 64, 2, 60, 64, 190); r.addColorStop(0, 'rgba(255,240,200,.75)'); r.addColorStop(.35, 'rgba(255,225,160,.28)'); r.addColorStop(1, 'rgba(255,210,140,0)'); g.fillStyle = r; g.beginPath(); g.moveTo(8, 60); g.lineTo(250, 4); g.lineTo(250, 124); g.lineTo(8, 68); g.fill(); return c; })();
-  function part(type, x, y, z, vx, vy, vz, life, size, col) { if (parts.length < 420) parts.push({ type, x, y, z, vx, vy, vz, life, max: life, size, col }); }
+  /* ------------------------------------------------ disegno della gara */
   const R = Math.random;
-  function drawCar(d, c) {
-    const T = race.track, z = T.height(c.y), p = px(c.x, c.y, z), f = Math.round(((c.a / (Math.PI * 2)) % 1 + 1) % 1 * 48) % 48, sx = f % 16 * 128, sy = (c.i * 3 + (f >> 4)) * 128, sh = c.pit ? Math.abs(Math.sin(c.pit.t * 30)) * .6 : c.skid > 2 ? (R() - .5) * 1.6 : 0;
-    d.drawImage(art.lit, sx, sy, 128, 128, p[0] - 64, p[1] - 64 + sh, 128, 128); const L = light(p[0], p[1]); if (L < .97) { d.globalAlpha = (1 - L) * (art.night ? .62 : .5); d.drawImage(art.dark, sx, sy, 128, 128, p[0] - 64, p[1] - 64 + sh, 128, 128); d.globalAlpha = 1; }
+  function part(type, x, y, z, vx, vy, vz, life, size, col) { if (parts.length < 380) parts.push({ type, x, y, z, vx, vy, vz, life, max: life, size, col }); }
+  function drawCar(c, now) {
+    const z = race.track.height(c.y), p = px(c.x, c.y, z), im = art.cars[c.i], f = Math.round(((c.a / (Math.PI * 2)) % 1 + 1) % 1 * 48) % 48, sx = f % 12 * 28, sy = (f / 12 | 0) * 28, dx = Math.round(p[0]) - 14, dy = Math.round(p[1]) - 14 - (c.pit && now * 12 % 2 < 1 ? 1 : 0), d4 = c.y * 4, blink = c.hit > .6;
+    for (let j = 0; j < 28; j++) { const Y = dy + j; if (Y < 0 || Y >= H) continue; for (let i = 0; i < 28; i++) { const X = dx + i, v = im.d[(sy + j) * im.w + sx + i]; if (v >>> 24 && X >= 0 && X < W && art.dep[Y * W + X] > d4) fb[Y * W + X] = blink && (v & 255) > 120 ? WHT : v; } }
   }
-  const crew = []; MAP.pit.boxes.forEach((b, i) => [[-.55, -.4], [.55, -.4], [-.8, .95], [.8, .95]].forEach((o, k) => crew.push({ i, k, hx: b[0] - .75 + k * .5, hy: -4.92, x: b[0] - .75 + k * .5, y: -4.92, tx: b[0] + o[0] * 1.15, ty: b[1] + o[1] * .95 })));
+  const MAN = [['.hh..', '.ss..', '.ttt.', 't.t.t', '.t.t.', '.k.k.'], ['.hh..', '.ss.t', '.tttt', 't.t..', '.t.t.', 'k...k'], ['.....', '..hh.', '..sst', '.tttt', 'tt.k.', '.k.k.']];
+  const crew = []; MAP.pit.boxes.forEach((b, i) => [-1.5, 0, 1.5].forEach((o, k) => crew.push({ i, k, hx: b[0] + o, hy: -7.55, x: b[0] + o, y: -7.55, tx: b[0] + [-2.3, .4, 2.3][k], ty: b[1] + [-.9, 1.1, -.9][k] })));
+  function drawMan(m, now) { const p = px(m.x, m.y, 0), run = Math.abs(m.y - m.hy) > .3, at = Math.hypot(m.x - m.tx, m.y - m.ty) < .3, g = MAN[at ? 1 + (now * 9 + m.k) % 2 | 0 : run ? (now * 10 + m.k) % 2 | 0 : race.over ? (now * 5 + m.k + m.i) % 2 | 0 : 0], c = { h: LIV[m.i][1], s: rgb(255, 180, 140), t: LIV[m.i][m.i === 4 ? 0 : 1], k: BLK }; g.forEach((r, j) => { for (let i = 0; i < 5; i++) if (r[i] !== '.') dot(p[0] - 2 + i, p[1] - 5 + j, c[r[i]]); }); }
+  function drawParts(layer) { for (const p of parts) if ((p.type === 'dust' ? 0 : 1) === layer) { const q = px(p.x, p.y, p.z), f = p.life / p.max, s = p.type === 'smoke' ? 1 + (1 - f) * 2.4 | 0 : f > .5 ? p.size : 1; for (let j = 0; j <= s - 1; j++) for (let i = 0; i <= s - 1; i++) if (p.type !== 'smoke' || (i + j + (q[0] | 0)) % 2 === 0 || f > .7) dot(q[0] + i, q[1] + j, p.col, p.type === 'conf' ? null : p.y); } }
+  const SMALLW = c => c.done ? [['1ST', '2ND', '3RD', '4TH', '5TH'][c.done - 1], 'PLACE'] : c.pit ? ['IN', 'PIT'] : c.wrong > .7 ? ['WRONG', 'WAY!'] : c.dmg >= 100 ? ['FIRE!', 'PIT!'] : c.fuel <= 0 ? ['NO', 'FUEL!'] : c.fuel < 25 ? ['PIT', 'NOW!'] : c.dmg > 70 ? ['BODY', 'BAD!'] : c.tyre < 18 ? ['TIRES', 'BAD!'] : ['CAR', 'OK'];
+  function panel(i, now) {                                                         // quadro comandi in basso, uno per giocatore
+    const x = 4 + i * 106, y = 213, w = 100, h = 27, [lo, mid, hi] = LIV[i], c = race.cars[i]; rect(x, y, w, h, mid); rect(x, y, w, 1, hi); rect(x, y, 1, h, hi); rect(x, y + h - 1, w, 1, lo); rect(x + w - 1, y, 1, h, lo); for (let k = 0; k < 6; k++) { rect(x + 6 + k, y - 1, w - 12 - 2 * k, 1, hi); }
+    if (!c.human || demo) { rect(x + 3, y + 3, w - 6, h - 6, lo); rect(x + 4, y + 4, w - 8, h - 8, mid); if (now % 1.4 < 1.05) { const q = i === 1 ? WHT : YEL; text('INSERT COIN', x + 17, y + 5, q, BLK); text('TO PLAY', x + 29, y + 15, q, BLK); } return; }
+    rect(x + 2, y + 2, 34, h - 4, lo); const s = SMALLW(c), ok = s[1] === 'OK' || c.done || c.pit, on = ok || now % .5 < .34; if (on) s.forEach((t, k) => text(t, x + 19 - t.length * 3, y + 5 + k * 10, i === 1 && ok ? WHT : ok ? YEL : fire, BLK));
+    const cx = x + 50, cy = y + 13; for (let j = -12; j <= 12; j++) for (let q = -12; q <= 12; q++) { const r = Math.hypot(q, j); if (r < 12.3) dot(cx + q, cy + j, r > 11.2 ? hi : BLK); } for (let k = 0; k < 7; k++) { const a = Math.PI * (1.12 - k * .206); dot(cx + Math.cos(a) * 10, cy - Math.sin(a) * 10, k > 4 ? LIV[0][1] : LIM); }
+    const g = c.pit || race.count > 0 && !c.inp.gas ? 0 : Math.min(6, 1 + c.speed / 4 | 0), rev = race.count > 0 ? (c.inp.gas ? .75 + R() * .2 : .1) : c.pit ? .12 : Math.min(1, .25 + (c.speed % 4) / 4 * .7 + (c.boost > 0 ? .3 : 0)), an = Math.PI * (1.12 - rev * 1.24); text(g ? String(g) : 'N', cx - 8, cy - 7, YEL); for (let k = 0; k < 9; k++) dot(cx + Math.cos(an) * k, cy + 2 - Math.sin(an) * k, WHT); mini('RPM', cx - 5, cy + 5, WHT);
+    const bx = x + 66; rect(bx - 1, y + 2, 33, h - 4, lo); const bar = (yy, v, k) => { rect(bx + 1, yy, 28, 2, BLK); rect(bx + 1, yy, Math.round(28 * v), 2, k); }; text('FUEL', bx + 4, y + 3, WHT, BLK); bar(y + 11, c.fuel / 100, c.fuel < 25 ? (now % .4 < .2 ? WHT : LIV[0][1]) : LIM); text('TURBO', bx, y + 14, WHT, BLK); bar(y + 22, Math.min(1, c.turbos / 20), LIM);
+  }
+  function scoreboard() {
+    const [X, Y] = ART.tower; race.order.forEach((c, k) => text(String(Math.min(9, Math.max(0, c.lap))), X - 2, Y - 65 + k * 9, c.done ? WHT : LIV[c.i][c.i === 2 ? 2 : 1]));
+    const l = race.laps + ' LAPS'; mini(l, X + 1 - l.length * 2, Y - 18, GRY); const s = demo ? 'DEMO' : (race.t % 1000).toFixed(1); text(s, X + 1 - (s.length * 6 - (s.includes('.') ? 2 : 0)) / 2, Y - 10, WHT);
+  }
   function draw() {
-    const d = ctx.dyn, T = race.track, now = performance.now() / 1000; d.setTransform(1, 0, 0, 1, 0, 0); d.clearRect(0, 0, W, H);
-    if (art.night) { d.globalCompositeOperation = 'lighter'; for (const c of race.cars) { ground(d, c.x, c.y, T.height(c.y), c.a); d.drawImage(glow, .8, -1.5, 6, 3); } d.setTransform(1, 0, 0, 1, 0, 0); d.globalCompositeOperation = 'source-over'; }
-    drawParts(d, 0);
-    const L = race.cars.map(c => ({ y: c.y, c })).concat(crew.map(m => ({ y: m.y, m }))).sort((a, b) => b.y - a.y);
-    for (const o of L) if (o.c) drawCar(d, o.c); else { const m = o.m, p = px(m.x, m.y, 0), far = Math.abs(m.y - m.hy) > .3; const s = far ? 4 + m.k : (m.k + m.i + (race.over ? Math.floor(now * 4) : 0)) % 4; d.drawImage(art.lit, s * 128, 1920, 128, 128, p[0] - 64, p[1] - 64 - (far ? Math.abs(Math.sin(now * 14 + m.k)) * 2 : 0), 128, 128); }
-    drawParts(d, 1);
-    const t = ctx.top; t.setTransform(1, 0, 0, 1, 0, 0); t.clearRect(0, 0, W, H); t.textAlign = 'center'; t.textBaseline = 'middle'; t.lineJoin = 'round';
-    for (const c of race.cars) if (c.human) { const p = px(c.x, c.y, T.height(c.y) + 1.5), b = Math.sin(now * 6) * 3; t.fillStyle = COL[c.i]; t.strokeStyle = '#fff'; t.lineWidth = 5; t.beginPath(); t.moveTo(p[0] - 13, p[1] - 22 + b); t.lineTo(p[0] + 13, p[1] - 22 + b); t.lineTo(p[0], p[1] - 3 + b); t.closePath(); t.stroke(); t.fill();
-      const w = c.done ? '' : c.pit ? 'BOX ' + Math.round(c.fuel) + '%' : c.wrong > .8 ? 'CONTROMANO!' : c.dmg >= 100 ? 'AL BOX!' : c.fuel <= 0 ? 'A SECCO!' : c.fuel < 22 && now % .7 < .45 ? 'BENZINA!' : ''; if (w) label(t, w, p[0], p[1] - 44, 30, '#fff', COL[c.i]); }
-    tags = tags.filter(g => (g.t -= 1 / 60) > 0); for (const g of tags) { t.globalAlpha = Math.min(1, g.t * 2); label(t, g.s, g.x, g.y - (1.4 - g.t) * 34, g.z || 34, g.c || '#fff', '#24180f'); t.globalAlpha = 1; }
-    if (race.count > 0 && !demo) { const n = Math.ceil(race.count), x = W / 2, y = H * .83; t.fillStyle = '#17120d'; t.beginPath(); t.roundRect(x - 190, y - 66, 380, 132, 22); t.fill(); for (let i = 0; i < 3; i++) { t.fillStyle = n <= 3 - i ? '#ff3322' : '#4a2620'; t.beginPath(); t.arc(x - 118 + i * 118, y, 46, 0, 7); t.fill(); } }
-    if (!demo && race.flag && race.t - over < 0) label(t, 'ULTIMO GIRO', W / 2, 120, 84, '#fff', '#c4161c');
-    if (paused) { t.fillStyle = 'rgba(26,18,10,.55)'; t.fillRect(0, 0, W, H); label(t, 'PAUSA', W / 2, H / 2, 130, '#fff', '#24180f'); }
+    const now = performance.now() / 1000; fb.set(art.bg); drawParts(0);
+    const L = race.cars.map(c => ({ y: c.y, c })).concat(crew.map(m => ({ y: m.y, m }))).sort((a, b) => b.y - a.y); for (const o of L) o.c ? drawCar(o.c, now) : drawMan(o.m, now); drawParts(1); scoreboard();
+    if (!demo) for (const c of race.cars) if (c.human && (race.count > 0 || race.t < 4 || cfg.players > 1 && now % 6 < 1)) { const p = px(c.x, c.y, race.track.height(c.y)), b = now * 4 % 2 | 0; for (let j = 0; j < 5; j++) for (let i = -5 + j; i <= 5 - j; i++) dot(p[0] + i, p[1] - 17 + j + b, Math.abs(i) >= 4 - j || !j ? WHT : LIV[c.i][1]); mini((c.i + 1) + 'P', p[0] - 3, p[1] - 23 + b, WHT); }
+    for (let i = 0; i < 3; i++) panel(i, now);
+    for (const g of tags) { g.big ? big(g.s, g.y, fire, g.big) : text(g.s, Math.max(3, Math.min(W - g.s.length * 6 - 3, g.x - g.s.length * 3)), Math.max(2, g.y - (1.4 - g.t) * 9), g.c || WHT, BLK); }
+    if (race.count > 0 && !demo) { const n = Math.ceil(race.count), x = W / 2 - 32, y = 96; rect(x - 1, y - 1, 66, 24, WHT); rect(x, y, 64, 22, BLK); for (let i = 0; i < 3; i++) { const lit = n <= 3 - i; for (let j = -8; j <= 8; j++) for (let q = -8; q <= 8; q++) if (q * q + j * j < 68) dot(x + 12 + i * 20 + q, y + 11 + j, lit ? (q + 3) ** 2 + (j + 3) ** 2 < 8 ? rgb(255, 180, 160) : LIV[0][1] : rgb(84, 20, 20)); } }
+    if (!demo && race.flag && race.t < over && now % .4 < .28) big('LAST LAP', 60, fire); if (!demo && race.count <= 0 && race.t < .9) big('GO!', 92, LIM, 4);
+    if (paused) { for (let i = 0; i < W * 210; i += 2) fb[i + ((i / W | 0) & 1)] = BLK; big('PAUSA', 92, fire, 4); }
+    sc.putImageData(frameData, 0, 0); oc.drawImage(small, 0, 0, out.width, out.height);
   }
-  function label(t, s, x, y, z, fill, line) { t.font = `400 ${z}px "Racing Sans One","Barlow Condensed",sans-serif`; const w = t.measureText(s).width / 2 + 10; const m = innerWidth / innerHeight < .55 ? 200 : 0; x = Math.max(w + m, Math.min(W - w - m, x)); y = Math.max(z, y); t.strokeStyle = line; t.lineWidth = z * .26; t.strokeText(s, x, y); t.fillStyle = fill; t.fillText(s, x, y); }
-  function drawParts(d, layer) { for (const p of parts) { if ((p.type === 'dust' ? 0 : 1) !== layer) continue; const q = px(p.x, p.y, p.z), f = p.life / p.max, s = p.size * K * (p.type === 'conf' || p.type === 'spark' ? 1 : 1.9 - f); d.globalAlpha = p.type === 'dust' ? f * .32 : p.type === 'smoke' ? f * .5 : Math.min(1, f * 2); if (p.type === 'fire') d.globalCompositeOperation = 'lighter'; d.fillStyle = p.col; if (p.type === 'conf') d.fillRect(q[0], q[1], s, s * Math.abs(Math.sin(p.life * 9 + p.x))); else { d.beginPath(); d.arc(q[0], q[1], s, 0, 7); d.fill(); } d.globalCompositeOperation = 'source-over'; } d.globalAlpha = 1; }
+  const dark = v => { const q = k => (v >>> k & 255) * .72 | 0; return (255 << 24 | q(16) << 16 | q(8) << 8 | q(0)) >>> 0; }, MARK = new Uint8Array(W * H);
   function effects() {
-    const T = race.track, S = Sim.DT; for (const p of parts) { p.life -= S; p.x += p.vx * S; p.y += p.vy * S; p.z += p.vz * S; if (p.type === 'conf') { p.vz -= 5 * S; if (p.z < T.height(p.y)) { p.z = T.height(p.y); p.vz = p.vx = p.vy = 0; } } else if (p.type === 'spark') p.vz -= 9 * S; } parts = parts.filter(p => p.life > 0);
-    const b = ctx.bg; for (const c of race.cars) {
-      const z = T.height(c.y), cs = Math.cos(c.a), sn = Math.sin(c.a), rx = c.x - cs * .66, ry = c.y - sn * .66, sp = c.speed, sf = T.surface(c.x, c.y);
-      if (sf !== 'pietra' && sp > 3 && R() < .1 + c.skid * .13) part('dust', rx + (R() - .5) * .6, ry + (R() - .5) * .6, z + .1, -c.vx * .08 + R() - .5, -c.vy * .08 + R() - .5, .5, .55, .16 + R() * .12, art.night ? '#8d7f6a' : sf === 'erba' ? '#b49a6c' : '#e6dcc6');
-      if (c.skid > 2.1 && !c.pit) { b.globalAlpha = .1; for (const s of [-.39, .39]) { ground(b, rx - sn * s, ry + cs * s, z, Math.atan2(c.vy, c.vx)); b.fillStyle = sf === 'pietra' ? '#1b1714' : '#3b3023'; b.fillRect(-.14, -.075, .28, .15); } b.setTransform(1, 0, 0, 1, 0, 0); b.globalAlpha = 1; }
-      if (c.boost > 0) for (let i = 0; i < 2; i++) part('fire', c.x - cs * 1.1 + (R() - .5) * .2, c.y - sn * 1.1 + (R() - .5) * .2, z + .3, -cs * 3 + c.vx * .4, -sn * 3 + c.vy * .4, .2, .16 + R() * .1, .13, i ? '#ffd24a' : '#ff6a1a');
-      if (c.dmg > 55 && R() < (c.dmg - 45) / 160) part('smoke', c.x - cs * .4, c.y - sn * .4, z + .5, c.vx * .3, c.vy * .3, 1.4, .9, .16, c.dmg > 85 ? '#26221f' : '#8b8680'); if (c.dmg >= 100 && R() < .5) part('fire', c.x - cs * .4 + (R() - .5) * .3, c.y - sn * .4 + (R() - .5) * .3, z + .4, 0, 0, 1.5, .3, .14, R() < .5 ? '#ff7a1a' : '#ffc42a');
+    const T = race.track, S = Sim.DT; for (const p of parts) { p.life -= S; p.x += p.vx * S; p.y += p.vy * S; p.z += p.vz * S; if (p.type === 'conf') { p.vz -= 7 * S; if (p.z < 0) { p.z = 0; p.vz = p.vx = p.vy = 0; } } else if (p.type === 'spark') p.vz -= 18 * S; } parts = parts.filter(p => p.life > 0); tags = tags.filter(g => (g.t -= S) > 0);
+    for (const c of race.cars) {
+      const z = T.height(c.y), cs = Math.cos(c.a), sn = Math.sin(c.a), rx = c.x - cs * 1.1, ry = c.y - sn * 1.1, sp = c.speed;
+      if (c.dirt && sp > 5 && R() < .55) part('dust', rx + R() - .5, ry + R() - .5, z + .2, -c.vx * .1 + R() * 2 - 1, -c.vy * .1 + R() * 2 - 1, 2, .4, 2, [rgb(255, 212, 176), rgb(255, 176, 104), rgb(208, 112, 56)][R() * 3 | 0]);
+      if (c.skid > 4.6 && !c.pit) { if (R() < .3) part('smoke', rx, ry, z + .2, 0, 0, 2, .45, 1, rgb(204, 204, 204)); for (const s of [-.86, .86]) { const p = px(rx - sn * s, ry + cs * s, z), i = (p[1] | 0) * W + (p[0] | 0); if (art.dep[i] === 9999 && MARK[i] < 2 && p[1] > 0 && p[1] < H) { MARK[i]++; art.bg[i] = dark(art.bg[i]); } } }
+      if (c.boost > 0) for (let i = 0; i < 2; i++) part('fire', c.x - cs * 2 + (R() - .5) * .4, c.y - sn * 2 + (R() - .5) * .4, z + .5, -cs * 6 + c.vx * .4, -sn * 6 + c.vy * .4, .2, .16 + R() * .1, 2, [YEL, ORA, WHT][R() * 3 | 0]);
+      if (c.dmg > 55 && R() < (c.dmg - 45) / 160) part('smoke', c.x - cs, c.y - sn, z + 1, c.vx * .3, c.vy * .3, 4, .9, 2, c.dmg > 85 ? rgb(52, 52, 52) : GRY); if (c.dmg >= 100 && R() < .6) part('fire', c.x - cs * .8 + R() - .5, c.y - sn * .8 + R() - .5, z + .8, 0, 0, 5, .3, 2, R() < .5 ? ORA : YEL);
     }
-    for (const m of crew) { const q = race.boxes[m.i].car && race.boxes[m.i].car.pit, x = q ? m.tx : m.hx, y = q ? m.ty : m.hy, dx = x - m.x, dy = y - m.y, l = Math.hypot(dx, dy), v = Math.min(l, 5.2 * S); if (l > .01) { m.x += dx / l * v; m.y += dy / l * v; } }
-    if (race.finished && !demo && R() < .35 && race.t < over + 9) { const x = -3 + R() * 7; part('conf', x, -14 + R() * 8, 5, R() - .5, R() - .5, -.5, 3.4, .13, ['#c4161c', '#f2b90f', '#fff', '#1c55c4', '#1f9a4a'][R() * 5 | 0]); }
+    for (const m of crew) { const q = race.boxes[m.i].car && race.boxes[m.i].car.pit, x = q ? m.tx : m.hx, y = q ? m.ty : m.hy, dx = x - m.x, dy = y - m.y, l = Math.hypot(dx, dy), v = Math.min(l, 9 * S); if (l > .01) { m.x += dx / l * v; m.y += dy / l * v; } }
+    if (race.finished && !demo && R() < .5 && race.t < over + 9) part('conf', -14 + R() * 32, -22 + R() * 14, 9, R() * 2 - 1, R() - .5, -1, 3.2, 1, [LIV[0][1], YEL, WHT, LIV[2][1], LIM][R() * 5 | 0]);
   }
   function events() {
     for (const e of race.events) {
-      const c = e.c, me = c && c.human, loud = !demo && (me || (e.o && e.o.human)); if (e.type === 'botta' || e.type === 'muro') { const z = race.track.height(e.y) + .3; for (let i = 0; i < Math.min(9, e.f * 1.6); i++) part('spark', e.x, e.y, z, (R() - .5) * 5, (R() - .5) * 5, 1 + R() * 3, .3 + R() * .2, .05, R() < .5 ? '#fff1b0' : '#ffb02a'); }
+      const c = e.c, me = c && c.human, loud = !demo && (me || (e.o && e.o.human)); if (e.type === 'botta' || e.type === 'muro') { const z = race.track.height(e.y) + .5; for (let i = 0; i < Math.min(9, e.f * 1.6); i++) part('spark', e.x, e.y, z, (R() - .5) * 12, (R() - .5) * 12, 3 + R() * 6, .3 + R() * .2, 1, R() < .5 ? WHT : YEL); }
       if (demo) continue; if (loud || ['luce', 'via', 'ultimo'].includes(e.type)) Snd.play(e.type, e.f); if (e.type === 'via') Snd.play('folla'); if (e.type === 'ultimo') over = race.t + 1.8;
-      if (me) { const p = px(c.x, c.y, race.track.height(c.y) + 2.4); if (e.type === 'giro' && !c.done) { const key = track.l, rec = !store.best || !store.best[key] || e.t < store.best[key]; if (rec && c.lap > 1) { (store.best = store.best || {})[key] = e.t; save(); } tags.push({ s: e.t.toFixed(2) + (rec && c.lap > 1 ? ' RECORD!' : ''), x: p[0], y: p[1], t: 1.4, c: rec && c.lap > 1 ? '#ffd24a' : '#fff' }); } if (e.type === 'arrivo') { over = Math.max(over, race.t); Snd.play('folla'); tags.push({ s: c.done === 1 ? 'VITTORIA!' : c.done + '° POSTO', x: W / 2, y: 300, t: 3.2, z: 110, c: '#ffd24a' }); } }
+      if (me) { const p = px(c.x, c.y, race.track.height(c.y)); if (e.type === 'giro' && !c.done) { const key = track.l, rec = !store.best || !store.best[key] || e.t < store.best[key]; if (rec && c.lap > 1) { (store.best = store.best || {})[key] = e.t; save(); } tags.push({ s: e.t.toFixed(2) + (rec && c.lap > 1 ? ' RECORD!' : ''), x: p[0], y: p[1] - 22, t: 1.4, c: rec && c.lap > 1 ? YEL : WHT }); } if (e.type === 'arrivo') { over = Math.max(over, race.t); Snd.play('folla'); tags.push({ s: c.done === 1 ? 'WINNER!' : ['', '', '2ND', '3RD', '4TH', '5TH'][c.done] + ' PLACE', y: 44 + 24 * c.i, t: 3.4, big: 3 - (cfg.players > 1) }); } }
     }
   }
 
@@ -92,14 +104,9 @@
   function setPause(v) { if (demo || !race || !$('ui').hidden) return; paused = v == null ? !paused : v; $('pause').textContent = paused ? 'Riprendi' : 'Pausa'; }
   document.addEventListener('visibilitychange', () => { if (document.hidden) setPause(true); }); $('pause').onclick = () => setPause(); $('mute').onclick = () => { Snd.init(); $('mute').textContent = Snd.toggle() ? 'Audio sì' : 'Audio no'; };
 
-  /* ------------------------------------------------ pannelli laterali */
+  /* ------------------------------------------------ colonna laterale (solo schermi larghi) */
   let hudT = 0;
-  function hud() {
-    const n = Math.max(0, ...race.cars.filter(c => c.human || demo).map(c => c.lap)); $('lap').textContent = demo ? 'demo' : Math.min(race.laps, n + 1) + '/' + race.laps; const lead = race.order[0];
-    $('rank').innerHTML = race.order.map((c, i) => `<li class="${c.human ? 'me' : ''}" style="--c:${COL[c.i]}"><b>${i + 1}</b><span>${esc(c.human ? c.name : c.name.split(' ').pop())}</span><em>${c.pit ? 'box' : c.done ? c.time.toFixed(1) : i ? '+' + Math.max(0, (lead.prog - c.prog) / race.track.N).toFixed(1) : ''}</em></li>`).join('');
-    const g = (l, v, k, low) => `<div class="g ${low ? 'low' : ''}" style="--v:${v};--k:${k}">${l}<i></i></div>`;
-    $('cards').innerHTML = demo ? '' : race.cars.filter(c => c.human).map(c => `<div class="card" style="--c:${COL[c.i]}"><h3>${esc(c.name)}<b>${c.turbos} turbo</b></h3>${g('Benzina', c.fuel, '#d08a12', c.fuel < 22)}${g('Gomme', c.tyre, '#4d6227', c.tyre < 20)}${g('Danni', c.dmg, '#c4161c', c.dmg > 80)}</div>`).join('');
-  }
+  function hud() { const lead = race.order[0]; $('rank').innerHTML = race.order.map((c, i) => `<li class="${c.human ? 'me' : ''}" style="--c:${COL[c.i]}"><b>${i + 1}</b><span>${esc(c.human ? c.name : c.name.split(' ').pop().replace(/^(.{7})..+/, '$1.'))}</span><em>${c.pit ? 'box' : c.done ? c.time.toFixed(1) : i ? '+' + Math.max(0, (lead.prog - c.prog) / race.track.N).toFixed(1) : ''}</em></li>`).join(''); }
   const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 
   /* ------------------------------------------------ schermate */
@@ -109,14 +116,14 @@
   const KEYTXT = ['<kbd>↑ ↓ ← →</kbd> turbo <kbd>Invio</kbd>', '<kbd>W A S D</kbd> turbo <kbd>Q</kbd>', '<kbd>I J K L</kbd> turbo <kbd>O</kbd>'];
   function title() {
     demo = true; champ = null; paused = false; const L = { players: [1, 2, 3], level: ['Facile', 'Medio', 'Tosto'], laps: [5, 8, 12], stick: [true, false] };
-    ui(`<h1>Indy Sullivan 500</h1><p>Gran Premio Maltignani: cinque monoposto intorno a casa, in senso antiorario. Occhio al gelso.</p>
+    ui(`<h1>Indy Sullivan 500</h1><p>Gran Premio Maltignani: cinque monoposto intorno a casa. Occhio al gelso.</p>
       <div class="row"><span>Giocatori</span>${opts('players', L.players)}</div>${touching() && cfg.players > 1 ? '<p>Il touch guida la prima auto: per gli altri serve una tastiera o un gamepad.</p>' : ''}<p class="keys">${KEYTXT.slice(0, cfg.players).map((k, i) => `<span style="--c:${COL[i]}">${cfg.players > 1 ? 'Indy ' + (i + 1) + ': ' : ''}${k}</span>`).join('')}</p><div class="row"><span>Avversari</span>${opts('level', L.level)}</div><div class="row"><span>Giri</span>${opts('laps', L.laps)}</div>${touching() ? `<div class="row"><span>Sterzo</span>${opts('stick', L.stick, ['Levetta', 'Frecce'])}</div>` : ''}
       <div class="row"><button class="go" id="goC">Campionato</button><button class="go alt" id="goS">Gara singola</button><button class="opt" id="goH">Come si gioca</button></div>`, 'title');
     $('ui').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { cfg[b.dataset.k] = L[b.dataset.k][b.dataset.i]; store.cfg = cfg; save(); Snd.init(); Snd.play('click'); title(); }); on('goC', newChamp); on('goS', pickTrack); on('goH', help);
     if (!race || !race._demo || race.over) startDemo();
   }
   function help() {
-    ui(`<h2>Come si gioca</h2><p>Un pieno non basta per finire: prima o poi devi fermarti ai <b>box</b>, il riquadro giallo davanti alla porta. Entra piano: i meccanici rimettono benzina, gomme e carrozzeria. Premi turbo per ripartire prima.</p><p>Muri e tamponamenti fanno danni: a 100% il motore va a fuoco e arranchi. In discesa dal cancello si vola, sulla ghiaia si scoda, sul travertino si tiene.</p>
+    ui(`<h2>Come si gioca</h2><p>Un pieno non basta: quando lampeggia <b>PIT NOW!</b> entra nella corsia davanti a casa e fermati sulla <b>piazzola del tuo colore</b>. I meccanici rimettono benzina, gomme e carrozzeria. Premi turbo per ripartire prima.</p><p>Muri e tamponamenti fanno danni: a 100% il motore va a fuoco e arranchi. Fuori dall'asfalto si va piano. In discesa dal cancello si vola.</p>
       <p>${touching() ? 'Levetta: punti dove vuoi andare e l\'auto accelera da sola. Tasti Freno e Turbo a destra.' : 'Fino a tre sullo stesso schermo. Rosso: frecce e turbo con <kbd>Invio</kbd> o <kbd>Spazio</kbd>. Giallo: <kbd>WASD</kbd> e <kbd>Q</kbd>. Blu: <kbd>IJKL</kbd> e <kbd>O</kbd>. Vanno anche i gamepad. <kbd>P</kbd> pausa.'}</p><button class="go" id="ok">Capito</button>`); on('ok', title);
   }
   function pickTrack() { ui(`<h2>Scegli la pista</h2><div class="shop">${RACES.map((r, i) => `<button id="t${i}"><b>${r.n}</b><small>${r.s}</small><small>${store.best && store.best[r.l] ? 'Record ' + store.best[r.l].toFixed(2) + ' s' : 'Nessun record'}</small></button>`).join('')}</div><button class="opt" id="back">Indietro</button>`); RACES.forEach((r, i) => on('t' + i, () => { single = true; champ = makeChamp(); champ.race = i; go(); })); on('back', title); }
@@ -131,7 +138,7 @@
   }
   function aiShop(c) { for (let g = 0; g < 12; g++) { const L = Sim.UPGRADES.filter(u => u.cost <= c.cash && c.kit[u.id] < (u.id === 'turbo' ? 14 : cfg.level === 'Facile' ? 2 : cfg.level === 'Medio' ? 4 : 5)); if (!L.length) return; const u = L[Math.random() * L.length | 0]; c.cash -= u.cost; c.kit[u.id] += u.id === 'turbo' ? 5 : 1; } }
   const drivers = L => L.map(c => ({ name: c.name, human: c.human, skill: c.skill, kit: c.kit }));
-  async function begin(r, opt) { art = await loadArt(r); track = r; race = new Sim.Race(MAP, Object.assign({ layout: r.l }, opt)); parts = []; tags = []; over = 0; acc = 0; crew.forEach(m => { m.x = m.hx; m.y = m.hy; }); }
+  async function begin(r, opt) { art = await loadArt(r); track = r; race = new Sim.Race(MAP, Object.assign({ layout: r.l }, opt)); parts = []; MARK.fill(0); fit(); tags = []; over = 0; acc = 0; crew.forEach(m => { m.x = m.hx; m.y = m.hy; }); }
   async function startDemo() { const r = RACES[Math.random() * RACES.length | 0]; try { await begin(r, { laps: 30, seed: Math.random() * 1e9, count: 0, drivers: ['Indy', ...AI].map((n, i) => ({ name: n, skill: .9 - i * .07, human: false })) }); race._demo = true; } catch (e) { fail(e); } }
   const fail = e => ui(`<h2>Immagini non caricate</h2><p>${esc(e.message)}. Ricarica la pagina.</p>`);
   async function go() {                                                            // griglia: prima gara a caso, poi classifica rovesciata come nelle sale giochi
@@ -154,7 +161,7 @@
     requestAnimationFrame(frame); const dt = Math.min(.1, (t - lastT) / 1000 || 0); lastT = t; if (!race || !art) return;
     if (!paused) { acc += dt; let n = 0; while (acc >= Sim.DT && n++ < 6) { acc -= Sim.DT; if (!demo) for (const c of race.cars) if (c.human) race.setInput(c.i, readInput(c.i)); race.step(); effects(); events(); } if (n >= 6) acc = 0; }
     draw(); if ((hudT -= dt) <= 0) { hudT = .12; hud(); }
-    Snd.engines(demo || paused || !$('ui').hidden ? [] : race.cars.filter(c => c.human).map(c => ({ speed: c.speed, gas: c.inp.gas, boost: c.boost > 0, on: !c.pit && !race.over, skid: c.skid })));
+    Snd.engines(demo || paused || !$('ui').hidden ? [] : race.cars.filter(c => c.human).map(c => ({ speed: c.speed * .53, gas: c.inp.gas, boost: c.boost > 0, on: !c.pit && !race.over, skid: c.skid * .4 })));
     if (!demo && race.over && !paused) { after += dt; if (after > 2.6 && $('ui').hidden) results(); }
   }
   window.INDY = { get race() { return race; }, get champ() { return champ; }, cfg, go, title, RACES };   // comodo per i test

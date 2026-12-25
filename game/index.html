@@ -5,31 +5,20 @@
 <title>Indy Sullivan 500</title>
 <meta name="claude:search" content="Gioco arcade di corse a schermo fisso visto dall'alto, omaggio a Danny Sullivan's Indy Heat. Si corre con monoposto in miniatura nel cortile di una casa: turbo, soste ai box, officina tra una gara e l'altra, campionato in quattro prove, da 1 a 3 giocatori sullo stesso schermo, anche con comandi touch.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Racing+Sans+One&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="app">
-  <aside id="left" aria-label="Classifica">
-    <div class="lap"><small>Giro</small><b id="lap">-</b></div>
-    <ol id="rank"></ol>
-    <div class="pad" id="padL">
-      <div id="stick" aria-label="Sterzo"><i></i></div>
-      <button id="bL" aria-label="Sinistra">◀</button><button id="bR" aria-label="Destra">▶</button>
-    </div>
+  <main id="stage"><canvas id="scr" width="320" height="240" aria-label="Pista di gara"></canvas></main>
+  <aside id="left"><ol id="rank" aria-label="Classifica"></ol>
+    <div class="pad" id="padL"><div id="stick" aria-label="Sterzo"><i></i></div><button id="bL" aria-label="Sinistra">←</button><button id="bR" aria-label="Destra">→</button></div>
   </aside>
-  <main id="stage">
-    <canvas id="bg" width="1600" height="1200"></canvas><canvas id="dyn" width="1600" height="1200"></canvas><canvas id="fg" width="1600" height="1200"></canvas><canvas id="top" width="1600" height="1200"></canvas>
-  </main>
-  <aside id="right" aria-label="Stato auto">
-    <div class="tools"><button id="mute" aria-label="Audio">Audio sì</button><button id="pause">Pausa</button></div>
-    <div id="cards"></div>
-    <div class="pad" id="padR"><button id="bB">Freno</button><button id="bT">Turbo</button></div>
+  <aside id="right"><div class="tools"><button id="mute">Audio sì</button><button id="pause">Pausa</button></div>
+    <div class="pad" id="padR"><button id="bT">Turbo</button><button id="bB">Freno</button></div>
   </aside>
   <section id="ui" hidden></section>
 </div>
-<script src="assets/map.js"></script>
+<script src="assets.js"></script>
 <script src="sim.js"></script>
 <script src="audio.js"></script>
 <script src="game.js"></script>

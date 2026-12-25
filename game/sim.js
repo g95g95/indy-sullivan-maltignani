@@ -7,36 +7,37 @@
   const wrap = a => { a = (a + Math.PI) % TAU; return a < 0 ? a + Math.PI : a - Math.PI; };
   function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-  /* ---- pista: spline chiusa della traiettoria, muri, superfici ---- */
+  /* ---- pista: spline chiusa della mezzeria, larghezza costante, muretti a distanza fissa, corsia box ---- */
   class Track {
-    constructor(map, layout, reverse) {
-      const L = map.layouts[layout]; this.map = map; this.layout = layout; this.reverse = !!reverse; this.inner = L.inner; this.outer = L.outer;
-      let P = L.line.slice(); if (reverse) P = [P[0]].concat(P.slice(1).reverse());
-      const n = P.length, raw = [];
-      for (let i = 0; i < n; i++) for (let k = 0; k < 24; k++) {
-        const f = k / 24, [a, b, c, d] = [P[(i + n - 1) % n], P[i], P[(i + 1) % n], P[(i + 2) % n]];
+    constructor(map, layout) {
+      const P = map.layouts[layout].line, n = P.length, raw = []; this.map = map; this.layout = layout; this.hw = map.half_width; this.wall = this.hw + 1;
+      for (let i = 0; i < n; i++) for (let k = 0; k < 40; k++) {
+        const f = k / 40, [a, b, c, d] = [P[(i + n - 1) % n], P[i], P[(i + 1) % n], P[(i + 2) % n]];
         raw.push([0, 1].map(q => .5 * (2 * b[q] + (c[q] - a[q]) * f + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * f * f + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * f * f * f)));
       }
       const cum = [0]; for (let i = 0; i < raw.length; i++) { const a = raw[i], b = raw[(i + 1) % raw.length]; cum.push(cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
-      this.len = cum[raw.length]; const N = this.N = Math.round(this.len * 4); this.pts = []; let j = 0;
-      for (let i = 0; i < N; i++) { const s = i / N * this.len; while (cum[j + 1] < s) j++; const f = (s - cum[j]) / (cum[j + 1] - cum[j]), a = raw[j], b = raw[(j + 1) % raw.length]; this.pts.push([lerp(a[0], b[0], f), lerp(a[1], b[1], f)]); }
-      this.dir = this.pts.map((p, i) => { const q = this.pts[(i + 2) % N], r = this.pts[(i + N - 2) % N]; return Math.atan2(q[1] - r[1], q[0] - r[0]); });
-      this.curv = this.pts.map((p, i) => Math.abs(wrap(this.dir[(i + 5) % N] - this.dir[(i + N - 5) % N])) / (10 * this.len / N));
-      const seg = (poly, side) => poly.map((a, i) => ({ a, b: poly[(i + 1) % poly.length], side }));
-      this.walls = seg(this.inner, 1).concat(seg(this.outer, -1));
+      this.len = cum[raw.length]; const N = this.N = Math.round(this.len * 2), mid = this.mid = []; let j = 0;
+      for (let i = 0; i < N; i++) { const s = i / N * this.len; while (cum[j + 1] < s) j++; const f = (s - cum[j]) / (cum[j + 1] - cum[j]), a = raw[j], b = raw[(j + 1) % raw.length]; mid.push([lerp(a[0], b[0], f), lerp(a[1], b[1], f)]); }
+      const dirs = Q => Q.map((p, i) => { const q = Q[(i + 1) % N], r = Q[(i + N - 1) % N]; return Math.atan2(q[1] - r[1], q[0] - r[0]); }); const D = this.mdir = dirs(mid); this.nrm = D.map(a => [-Math.sin(a), Math.cos(a)]);
+      const o = new Float64Array(N), lim = this.hw - 1.25, S = 7;                    // traiettoria: si tira il filo dentro la carreggiata
+      for (let t = 0; t < 260; t++) for (let i = 0; i < N; i++) { const a = (i + N - S) % N, b = (i + S) % N, A = this.nrm; const x = (mid[a][0] + A[a][0] * o[a] + mid[b][0] + A[b][0] * o[b]) / 2 - mid[i][0], y = (mid[a][1] + A[a][1] * o[a] + mid[b][1] + A[b][1] * o[b]) / 2 - mid[i][1]; o[i] = clamp(o[i] * .4 + .6 * (x * A[i][0] + y * A[i][1]), -lim, lim); }
+      this.off = o; this.pts = mid.map((p, i) => [p[0] + this.nrm[i][0] * o[i], p[1] + this.nrm[i][1] * o[i]]); this.dir = dirs(this.pts);
+      this.curv = this.pts.map((p, i) => { const a = this.pts[(i + N - 5) % N], b = this.pts[(i + 5) % N]; return Math.abs(wrap(this.dir[(i + 4) % N] - this.dir[(i + N - 4) % N])) / (Math.hypot(b[0] - a[0], b[1] - a[1]) * .8); });
+      const B = map.pit, x = B.x[0] + 1.1, y = B.line + 1, t = B.top, q = B.x[0] + 5; this.walls = [[[x, y], [q, t]], [[q, t], [-q, t]], [[-q, t], [-x, y]]]; this.isle = [[B.island[0] + .3, B.line + .4], [B.island[1] - .3, B.line + .4]];
     }
     height(y) { const g = this.map.ground, t = clamp((y - g.y_low) / (g.y_high - g.y_low), 0, 1); return g.z_top * t * t * (3 - 2 * t); }
     slope(y) { const g = this.map.ground, w = g.y_high - g.y_low, t = clamp((y - g.y_low) / w, 0, 1); return g.z_top * 6 * t * (1 - t) / w; }
     nearest(x, y, hint) {
-      let bi = 0, bd = 1e9; const N = this.N;
-      if (hint == null) { for (let i = 0; i < N; i++) { const p = this.pts[i], d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < bd) { bd = d; bi = i; } } return bi; }
-      for (let k = -14; k <= 20; k++) { const i = (hint + k + N) % N, p = this.pts[i], d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < bd) { bd = d; bi = i; } } return bi;
+      let bi = 0, bd = 1e9; const N = this.N, M = this.mid;
+      if (hint == null) { for (let i = 0; i < N; i++) { const p = M[i], d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < bd) { bd = d; bi = i; } } return bi; }
+      for (let k = -9; k <= 12; k++) { const i = (hint + k + N) % N, p = M[i], d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < bd) { bd = d; bi = i; } } return bi;
     }
-    /* travertino: aderenza piena; ghiaia: si scoda; prato: scivola */
-    surface(x, y) { if (y > 3.6 && y < 12 && x > -10.5 && x < 11) return 'pietra'; if (y > 12.2 || (y > 9 && this.layout === 'giardino' && x > 11)) return 'erba'; return 'ghiaia'; }
-    inPit(x, y) { const p = this.map.pit; return x > p.x[0] && x < p.x[1] && y > p.y[0] && y < p.y[1] + 1; }
+    lat(x, y, i) { const p = this.mid[i], n = this.nrm[i]; return (x - p[0]) * n[0] + (y - p[1]) * n[1]; }
+    /* lato box aperto: tra i due imbocchi il muretto interno non c'e' */
+    open(x, y) { const B = this.map.pit; return y < B.top + .5 && Math.abs(x) < -B.x[0] - 1.1; }
+    inPit(x, y) { const B = this.map.pit; return y > B.line + .5 && y < B.top && Math.abs(x) < -B.x[0] - 1; }
+    surface(x, y, i) { return Math.abs(this.lat(x, y, i)) < this.hw || this.open(x, y) ? 'asfalto' : 'terra'; }
   }
-  const SURF = { pietra: { grip: 1.12, roll: 1 }, ghiaia: { grip: 1, roll: 1 }, erba: { grip: .86, roll: .95 } };
 
   /* ---- potenziamenti dell'officina (idea e voci dall'arcade, prezzi nostri) ---- */
   const UPGRADES = [
@@ -60,11 +61,11 @@
 
   class Race {
     constructor(map, opt) {
-      this.map = map; this.track = new Track(map, opt.layout, opt.reverse); this.laps = opt.laps || 8; this.rand = rng(opt.seed || 1); this.t = 0; this.count = opt.count == null ? 3.6 : opt.count; this.events = []; this.over = false; this.finished = 0; this.flag = false;
+      this.map = map; this.track = new Track(map, opt.layout); this.laps = opt.laps || 8; this.rand = rng(opt.seed || 1); this.t = 0; this.count = opt.count == null ? 3.6 : opt.count; this.events = []; this.over = false; this.finished = 0; this.flag = false;
       this.rate = { fuel: 100 / (this.laps * this.track.len * .74), tyre: 100 / (this.laps * this.track.len * .95) };   // un pieno non basta: serve almeno una sosta
-      this.cars = opt.drivers.map((d, i) => new Car(i, d)); this.boxes = map.pit.boxes.map(b => ({ x: b[0], y: b[1], car: null }));
-      const T = this.track, order = opt.grid || this.cars.map((c, i) => i), s = map.start.x, r = opt.reverse ? -1 : 1;
-      order.forEach((ci, k) => { const c = this.cars[ci]; c.x = s + r * (-2.35 - (k >> 1) * 2.7 - (k % 2) * 1.1); c.y = k % 2 ? -11.8 : -9.1; c.a = opt.reverse ? Math.PI : 0; c.idx = T.nearest(c.x, c.y); c.prog = c.idx > T.N / 2 ? c.idx - T.N : c.idx; c.lap = 0; c.offs = (k % 2 ? -1 : 1) * .6; });
+      this.cars = opt.drivers.map((d, i) => new Car(i, d)); this.boxes = map.pit.boxes.map(b => ({ x: b[0], y: b[1], car: null }))   /* ognuno ha la sua piazzola, del suo colore */;
+      const T = this.track, order = opt.grid || this.cars.map((c, i) => i), s = map.start.x;
+      order.forEach((ci, k) => { const c = this.cars[ci]; c.x = s - 3.4 - (k >> 1) * 5.2 - (k % 2) * 2.2; c.y = map.start.y + (k % 2 ? -1.45 : 1.45); c.idx = T.nearest(c.x, c.y); c.prog = c.idx > T.N / 2 ? c.idx - T.N : c.idx; c.lap = 0; c.offs = (k % 2 ? -1 : 1) * .8; });
       this.rank();
     }
     ev(type, o) { this.events.push(Object.assign({ type }, o)); }
@@ -81,59 +82,57 @@
       const T = this.track, k = c.kit, I = c.inp, inPit = T.inPit(c.x, c.y); c.hit *= .9; c.pitCool -= DT;
       if (c.pit) return this.service(c);
       let turn = clamp(I.steer, -1, 1), gas = clamp(I.gas, 0, 1), brake = clamp(I.brake, 0, 1); const dry = c.fuel <= 0, broken = c.dmg >= 100;
-      const S = SURF[T.surface(c.x, c.y)], wear = .78 + .22 * c.tyre / 100, cs = Math.cos(c.a), sn = Math.sin(c.a);
+      const dirt = T.surface(c.x, c.y, c.idx) === 'terra' && !inPit, wear = .8 + .2 * c.tyre / 100, cs = Math.cos(c.a), sn = Math.sin(c.a); c.dirt = dirt;
       let vf = c.vx * cs + c.vy * sn, vl = -c.vx * sn + c.vy * cs; const v = Math.abs(vf);
-      let top = 11.2 + k.motore * .42 - c.dmg * .022, acc = 8.2 + k.motore * .7;
+      let top = 21 + k.motore * .8 - c.dmg * .04, acc = 15.5 + k.motore * 1.3;
       if (I.turbo && !c._t && c.turbos > 0 && c.boost <= 0 && !dry && !broken) { c.turbos--; c.boost = .95; this.ev('turbo', { c }); } c._t = I.turbo;
-      if (c.boost > 0) { c.boost -= DT; top *= 1.36; acc *= 2.3; gas = 1; }
-      if (dry) { top = 3; acc = 3; } if (broken) { top = Math.min(top, 4.2); } if (inPit) top = Math.min(top, 5);
-      top *= S.roll; if (!c.human && c.rub) { top *= c.rub; }
-      if (gas) vf += acc * gas * Math.max(0, 1 - Math.max(0, vf) / top) * 1.25 * DT; if (vf > top) vf -= (vf - top) * 2.6 * DT;
-      if (brake) { vf > .1 ? vf = Math.max(0, vf - (15 + k.freni * 3) * brake * DT) : vf = Math.max(-3, vf - 6 * brake * DT); } else if (!gas) vf -= Math.sign(vf) * Math.min(v, (3.2 + k.freni * .8) * DT);
-      vf -= 9.81 * .32 * T.slope(c.y) * sn * DT;                                   // in discesa verso sud si corre, in salita si fatica
-      const agile = clamp(v / 2.6, 0, 1) * (vf < 0 ? -1 : 1) * (1 - .22 * clamp((v - 8) / 7, 0, 1)); const rate = (3.35 + k.gomme * .11) * wear;
+      if (c.boost > 0) { c.boost -= DT; top *= 1.34; acc *= 2.2; gas = 1; }
+      if (dry) { top = 5.5; acc = 6; } if (broken) top = Math.min(top, 7.5); if (inPit) top = Math.min(top, 9.5); if (dirt) top *= .74; if (!c.human && c.rub) top *= c.rub;
+      if (gas) vf += acc * gas * Math.max(0, 1 - Math.max(0, vf) / top) * 1.25 * DT; if (vf > top) vf -= (vf - top) * 2.8 * DT;
+      if (brake) { vf > .1 ? vf = Math.max(0, vf - (29 + k.freni * 5) * brake * DT) : vf = Math.max(-5, vf - 11 * brake * DT); } else if (!gas) vf -= Math.sign(vf) * Math.min(v, (6 + k.freni * 1.4) * DT);
+      vf -= 9.81 * .5 * T.slope(c.y) * sn * DT;                                    // in discesa verso sud si corre, in salita si fatica
+      const agile = clamp(v / 5, 0, 1) * (vf < 0 ? -1 : 1) * (1 - .2 * clamp((v - 15) / 13, 0, 1)), rate = (3.3 + k.gomme * .1) * wear;
       c.w += (turn * rate * agile - c.w) * Math.min(1, 13 * DT); c.a = wrap(c.a + c.w * DT);
-      const grip = (6.4 + k.gomme * .75) * S.grip * wear * (c.boost > 0 ? .85 : 1); c.skid = Math.abs(vl); vl *= Math.exp(-grip * DT); vf -= Math.min(Math.abs(vf), Math.abs(vl) * .22 * DT * 6) * Math.sign(vf);
-      const c2 = Math.cos(c.a), s2 = Math.sin(c.a), nx = cs * vf - sn * vl, ny = sn * vf + cs * vl; c.vx = nx; c.vy = ny; c._c = c2; c._s = s2; c.x += c.vx * DT; c.y += c.vy * DT;
+      const grip = (6.6 + k.gomme * .75) * (dirt ? .72 : 1) * wear * (c.boost > 0 ? .85 : 1); c.skid = Math.abs(vl); vl *= Math.exp(-grip * DT); vf -= Math.min(Math.abs(vf), Math.abs(vl) * 1.2 * DT) * Math.sign(vf);
+      c.vx = cs * vf - sn * vl; c.vy = sn * vf + cs * vl; c.x += c.vx * DT; c.y += c.vy * DT;
       const d = Math.hypot(c.vx, c.vy) * DT;
       if (!c.done) { c.fuel = Math.max(0, c.fuel - this.rate.fuel * d * (c.boost > 0 ? 1.7 : 1) * (1 - k.consumi * .075)); c.tyre = Math.max(0, c.tyre - this.rate.tyre * (d + c.skid * .016) * (1 - k.gomme * .07)); if (c.fuel <= 0 && !dry) this.ev('secco', { c }); }
-      if (T.inPit(c.x, c.y) && c.pitCool <= 0 && !c.done && c.speed < 6.5 && (c.fuel < 88 || c.dmg > 12 || c.tyre < 80)) { let b = null, bd = 1.7; for (const q of this.boxes) if (!q.car) { const e = Math.hypot(q.x - c.x, q.y - c.y); if (e < bd) { bd = e; b = q; } } if (b) { b.car = c; c.pit = { box: b, t: 0, need: 0 }; c.stops++; c.vx = c.vy = 0; this.ev('box', { c }); } }
+      const b = this.boxes[c.i]; if (b && !b.car && c.pitCool <= 0 && !c.done && c.speed < 11 && (c.fuel < 88 || c.dmg > 12 || c.tyre < 80) && Math.hypot(b.x - c.x, (b.y - c.y) * 1.25) < 2.5) { b.car = c; c.pit = { box: b, t: 0 }; c.stops++; c.vx = c.vy = 0; this.ev('box', { c }); }
     }
     service(c) {                                                                   // sosta: il pilota puo' ripartire prima premendo TURBO
-      const p = c.pit, m = 1 + c.kit.meccanici * .28, a = this.track.reverse ? Math.PI : 0; p.t += DT; c.x += (p.box.x - c.x) * .14; c.y += (p.box.y - c.y) * .14; c.a = wrap(c.a + wrap(a - c.a) * .14); c.w = 0;
+      const p = c.pit, m = 1 + c.kit.meccanici * .28, a = 0; p.t += DT; c.x += (p.box.x - c.x) * .14; c.y += (p.box.y - c.y) * .14; c.a = wrap(c.a + wrap(a - c.a) * .14); c.w = 0;
       if (p.t > .35) { c.fuel = Math.min(100, c.fuel + 27 * m * DT); c.tyre = Math.min(100, c.tyre + 34 * m * DT); c.dmg = Math.max(0, c.dmg - 34 * m * DT); }
       const full = c.fuel >= 100 && c.tyre >= 100 && c.dmg <= 0, need = c.human ? 100 : c.pitGoal || 100;
-      if (full || (!c.human && c.fuel >= need && c.dmg < 15) || (c.human && !c.done && c.inp.turbo && p.t > .8)) { p.box.car = null; c.pit = null; c.pitCool = 3.5; c.wantPit = false; c._t = 1; c.vx = Math.cos(a) * 3; c.turbos += c.turbos < 3 ? 2 : 0; this.ev('riparte', { c }); }
+      if (full || (!c.human && c.fuel >= need && c.dmg < 15) || (c.human && !c.done && c.inp.turbo && p.t > .8)) { p.box.car = null; c.pit = null; c.pitCool = 4; c.wantPit = false; c._t = 1; c.vx = 6; c.turbos += c.turbos < 3 ? 2 : 0; this.ev('riparte', { c }); }
     }
     collide() {
-      const C = this.cars, R = .5, D = .56;                                         // ogni auto = due cerchi, davanti e dietro
+      const C = this.cars, R = .86, D = .95;                                         // ogni auto = due cerchi, davanti e dietro
       for (let i = 0; i < C.length; i++) for (let j = i + 1; j < C.length; j++) {
-        const a = C[i], b = C[j]; if (Math.abs(a.x - b.x) > 2.4 || Math.abs(a.y - b.y) > 2.4) continue;
+        const a = C[i], b = C[j]; if (Math.abs(a.x - b.x) > 4 || Math.abs(a.y - b.y) > 4) continue;
         for (const p of [D, -D]) for (const q of [D, -D]) {
           const dx = b.x + Math.cos(b.a) * q - a.x - Math.cos(a.a) * p, dy = b.y + Math.sin(b.a) * q - a.y - Math.sin(a.a) * p, d = Math.hypot(dx, dy) || .01; if (d >= 2 * R) continue;
           const nx = dx / d, ny = dy / d, o = (2 * R - d), fa = a.pit ? 0 : b.pit ? 1 : .5, fb = 1 - fa; a.x -= nx * o * fa; a.y -= ny * o * fa; b.x += nx * o * fb; b.y += ny * o * fb;
-          const rv = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny; if (rv < 0) { const J = -rv * 1.25; if (!a.pit) { a.vx -= nx * J * fa; a.vy -= ny * J * fa; a.w += (nx * -Math.sin(a.a) + ny * Math.cos(a.a)) * p * -J * .22; } if (!b.pit) { b.vx += nx * J * fb; b.vy += ny * J * fb; b.w += (nx * -Math.sin(b.a) + ny * Math.cos(b.a)) * q * J * .22; } if (rv < -2.2) { const h = (-rv - 1.8) * 1.7; this.hurt(a, h); this.hurt(b, h); this.ev('botta', { c: a, o: b, x: a.x + dx / 2, y: a.y + dy / 2, f: -rv }); } }
+          const rv = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny; if (rv < 0) { const J = -rv * 1.25; if (!a.pit) { a.vx -= nx * J * fa; a.vy -= ny * J * fa; a.w += (nx * -Math.sin(a.a) + ny * Math.cos(a.a)) * p * -J * .1; } if (!b.pit) { b.vx += nx * J * fb; b.vy += ny * J * fb; b.w += (nx * -Math.sin(b.a) + ny * Math.cos(b.a)) * q * J * .1; } if (rv < -4.4) { const h = (-rv - 3.6) * 1.3; this.hurt(a, h); this.hurt(b, h); this.ev('botta', { c: a, o: b, x: a.x + dx / 2, y: a.y + dy / 2, f: -rv }); } }
         }
       }
     }
     hurt(c, h) { if (c.pit || c.done) return; const b = c.dmg; c.dmg = Math.min(100, c.dmg + h); c.hit = 1; if (b < 100 && c.dmg >= 100) this.ev('fuoco', { c }); }
     wallsOf(c) {
-      if (c.pit) return; const R = .46, D = .56;
-      for (const s of this.track.walls) {
-        const ex = s.b[0] - s.a[0], ey = s.b[1] - s.a[1], L2 = ex * ex + ey * ey;
-        if (c.x < Math.min(s.a[0], s.b[0]) - 1.4 || c.x > Math.max(s.a[0], s.b[0]) + 1.4 || c.y < Math.min(s.a[1], s.b[1]) - 1.4 || c.y > Math.max(s.a[1], s.b[1]) + 1.4) continue;
-        const L = Math.sqrt(L2), nxs = ey / L * s.side, nys = -ex / L * s.side;     // normale verso la pista (poligoni antiorari)
-        for (const p of [D, -D]) {
-          const px = c.x + Math.cos(c.a) * p, py = c.y + Math.sin(c.a) * p, t = clamp(((px - s.a[0]) * ex + (py - s.a[1]) * ey) / L2, 0, 1), qx = s.a[0] + ex * t, qy = s.a[1] + ey * t; let nx = px - qx, ny = py - qy, d = Math.hypot(nx, ny); const inside = (px - s.a[0]) * nxs + (py - s.a[1]) * nys;
-          let o; if (inside < 0 && inside > -1.2 && t > 0 && t < 1) { nx = nxs; ny = nys; o = R - inside; } else if (d < R && d > 1e-6) { nx /= d; ny /= d; o = R - d; } else continue;
-          c.x += nx * o; c.y += ny * o; const vn = c.vx * nx + c.vy * ny; if (vn < 0) { c.vx -= nx * vn * 1.32; c.vy -= ny * vn * 1.32; c.vx *= .985; c.vy *= .985; const tx = -Math.sin(c.a) * p, ty = Math.cos(c.a) * p; c.w += (tx * nx + ty * ny) * -vn * .55; if (vn < -2.4) { this.hurt(c, (-vn - 1.8) * 3.2); this.ev('muro', { c, x: qx, y: qy, f: -vn }); } }
-        }
+      if (c.pit) return; const T = this.track, R = .84, D = .95;
+      const push = (p, nx, ny, o) => {                                             // nx,ny = verso la pista; o = quanto e' entrata nel muro
+        c.x += nx * o; c.y += ny * o; const vn = c.vx * nx + c.vy * ny; if (vn >= 0) return; c.vx -= nx * vn * 1.3; c.vy -= ny * vn * 1.3; c.vx *= .985; c.vy *= .985; c.w += (-Math.sin(c.a) * nx + Math.cos(c.a) * ny) * p * -vn * .18;
+        if (vn < -5) { this.hurt(c, (-vn - 3.8) * 2.2); this.ev('muro', { c, x: c.x + Math.cos(c.a) * p - nx * R, y: c.y + Math.sin(c.a) * p - ny * R, f: -vn / 2 }); }
+      };
+      for (const p of [D, -D]) {
+        const at = () => [c.x + Math.cos(c.a) * p, c.y + Math.sin(c.a) * p]; let [x, y] = at(); const i = T.nearest(x, y, c.idx), l = T.lat(x, y, i), n = T.nrm[i], far = T.wall - R;
+        if (l < -far) push(p, n[0], n[1], -far - l); else if (l > far && !T.open(x, y)) push(p, -n[0], -n[1], l - far);
+        if (y > T.map.pit.line - 1.5 && y < T.map.pit.top + 2) for (const [a, b] of [...T.walls, T.isle]) { [x, y] = at(); const r = b === T.isle[1] ? R + .3 : R, ex = b[0] - a[0], ey = b[1] - a[1], t = clamp(((x - a[0]) * ex + (y - a[1]) * ey) / (ex * ex + ey * ey), 0, 1), dx = x - a[0] - ex * t, dy = y - a[1] - ey * t, d = Math.hypot(dx, dy); if (d < r && d > 1e-6) push(p, dx / d, dy / d, r - d); }
       }
     }
     progress(c) {
       const T = this.track, N = T.N; let i = T.nearest(c.x, c.y, c.idx), d = i - c.idx; if (d > N / 2) d -= N; if (d < -N / 2) d += N;
-      const p = T.pts[i]; if ((p[0] - c.x) ** 2 + (p[1] - c.y) ** 2 > 60) { i = T.nearest(c.x, c.y); d = i - c.idx; if (d > N / 2) d -= N; if (d < -N / 2) d += N; }
-      c.idx = i; c.prog += d; c.wrong = Math.abs(wrap(c.a - T.dir[i])) > 2.1 && c.speed > 1.5 ? c.wrong + DT : 0;
+      const p = T.mid[i]; if ((p[0] - c.x) ** 2 + (p[1] - c.y) ** 2 > 200) { i = T.nearest(c.x, c.y); d = i - c.idx; if (d > N / 2) d -= N; if (d < -N / 2) d += N; }
+      c.idx = i; c.prog += d; c.wrong = Math.abs(wrap(c.a - T.mdir[i])) > 2.1 && c.speed > 3 ? c.wrong + DT : 0;
       const L = Math.floor(c.prog / N); if (L > c.lap && c.prog > 0) { c.lap = L; const t = this.t - c.t0; c.t0 = this.t; if (!c.done) { c.last = t; if (!c.best || t < c.best) { c.best = t; } this.ev('giro', { c, t }); if (L === this.laps - 1 && !this.flag) { this.flag = true; this.ev('ultimo', { c }); } if (L >= this.laps) { c.done = ++this.finished; c.time = this.t; this.ev('arrivo', { c }); } } }
     }
     rank() { const o = this.order = this.cars.slice().sort((a, b) => (a.done && b.done) ? a.done - b.done : a.done ? -1 : b.done ? 1 : b.prog - a.prog); o.forEach((c, i) => c.pos = i + 1); return o; }
@@ -141,24 +140,27 @@
     /* ---- pilota automatico ---- */
     drive(c) {
       const T = this.track, N = T.N, I = c.inp, sk = c.skill, m = N / T.len; if (c.pit) return;
-      c.offT -= DT; if (c.offT <= 0) { c.offT = 1 + this.rand() * 2.2; c.offs = (this.rand() - .5) * (2.6 - sk * 1.5); c.jit = this.rand(); }
+      c.offT -= DT; if (c.offT <= 0) { c.offT = 1 + this.rand() * 2.2; c.offs = (this.rand() - .5) * (3.4 - sk * 2); }
       const lapsLeft = this.laps - c.prog / N, need = lapsLeft * T.len * this.rate.fuel * (1 - c.kit.consumi * .075) * 1.05;
       if (!c.wantPit && !c.done && ((c.fuel < 24 + c.i * 3 && c.fuel < need) || (c.dmg > 72 && lapsLeft > 1.3))) { c.wantPit = true; c.pitGoal = Math.min(100, need + 12); }
-      let look = (1.9 + c.speed * .30) * m, tg = T.pts[(c.idx + Math.round(look)) % N], da = T.dir[(c.idx + Math.round(look)) % N], off = c.offs;
+      const k0 = (c.idx + Math.round((3 + c.speed * .24) * m)) % N, da = T.dir[k0]; let off = c.offs;
       for (const o of this.cars) if (o !== c && !o.pit) {                           // scarta chi sta davanti ed e' piu' lento
-        const dx = o.x - c.x, dy = o.y - c.y, f = dx * Math.cos(c.a) + dy * Math.sin(c.a), l = -dx * Math.sin(c.a) + dy * Math.cos(c.a); if (f > .3 && f < 4.6 && Math.abs(l) < 1.35 && o.speed < c.speed + .8) off += (l > 0 ? -1.5 : 1.5) * (1 - f / 6);
+        const dx = o.x - c.x, dy = o.y - c.y, f = dx * Math.cos(c.a) + dy * Math.sin(c.a), l = -dx * Math.sin(c.a) + dy * Math.cos(c.a); if (f > .5 && f < 7.5 && Math.abs(l) < 2.1 && o.speed < c.speed + 1.5) off += (l > 0 ? -2.3 : 2.3) * (1 - f / 10);
       }
-      off = clamp(off, -1.9, 1.9); let tx = tg[0] - Math.sin(da) * off, ty = tg[1] + Math.cos(da) * off, vmax = 99;
-      const P = this.map.pit, r = T.reverse ? -1 : 1, free = this.boxes.filter(b => !b.car), ent = r > 0 ? P.x[0] : P.x[1];
-      if (c.wantPit && !c.done && c.y < -4 && free.length) { const dist = (ent - c.x) * r; if (dist < 6.5 && (P.x[r > 0 ? 1 : 0] - c.x) * r > .8) { const b = free.reduce((a, q) => Math.abs(q.x - c.x) < Math.abs(a.x - c.x) ? q : a); if (dist > 1.4) { tx = ent - r * .2; ty = -8.0; vmax = 5.6; } else { tx = b.x + r * .4; ty = b.y; vmax = 4; } } }
-      if (c.pitCool > 0 && c.y > -8.4 && c.y < -4 && Math.abs(c.x + 1) < 5) { tx = c.x + r * 2.2; ty = -9.8; }
+      const lim = T.hw - 1.05, o = clamp(T.off[k0] + off, -lim, lim); let tx = T.mid[k0][0] + T.nrm[k0][0] * o, ty = T.mid[k0][1] + T.nrm[k0][1] * o, vmax = 99;
+      const P = this.map.pit, b = this.boxes[c.i], inPit = T.inPit(c.x, c.y);
+      if (c.wantPit && !c.done && c.y < P.top) {                                    // ai box: imbocco, corsia, piazzola
+        if (!inPit && c.x < P.island[0] - 1 && c.x > -27 && c.y < -11) { tx = Math.max(-18, c.x + 3); ty = c.x < -20 ? -15 : -12; vmax = c.x < -23 ? 11 : 8; }
+        else if (inPit && c.x < b.x + 1) { const dx = b.x - c.x; tx = dx > 5 ? c.x + 4 : b.x + .6; ty = dx > 5 ? P.lane + .2 : b.y; vmax = dx > 5 ? 9 : 6; }
+      }
+      if (inPit && !(c.wantPit && c.x < b.x + 1)) { tx = c.x + 4; ty = c.x < P.island[1] ? P.lane : -14.4; }
       const err = wrap(Math.atan2(ty - c.y, tx - c.x) - c.a); I.steer = clamp(err * 3.2, -1, 1);
-      let k = 0; for (let q = 0; q < 6 * m; q += 2) k = Math.max(k, T.curv[(c.idx + q) % N]); const vc = Math.sqrt((13.5 + sk * 11 + c.kit.gomme * 1.6) / Math.max(k, .02)); vmax = Math.min(vmax, vc * (c.done ? .6 : 1));
-      I.gas = c.speed < vmax ? 1 : 0; I.brake = c.speed > vmax + 1.6 ? .8 : 0; if (Math.abs(err) > 1.4 && c.speed > 4) { I.gas = 0; I.brake = .4; }
-      let str = 0; for (let q = 0; q < 8 * m; q += 3) str = Math.max(str, T.curv[(c.idx + q) % N]);
-      I.turbo = !c.done && !c.wantPit && c.turbos > 0 && str < .075 && Math.abs(err) < .16 && c.boost <= 0 && this.t > 1.2 && this.rand() < .012 + .02 * sk ? 1 : 0;
-      const lead = Math.max(0, ...this.cars.filter(q => q.human && !q.done).map(q => q.prog)), gap = (c.prog - lead) / m; c.rub = this.cars.some(q => q.human) ? clamp(1 - gap * .0022, .94, 1.04) * (.86 + .14 * sk) : .86 + .14 * sk;   // elastico leggero, come in sala giochi
-      if (c.speed < .7 && !c.pit) c.stuck += DT; else c.stuck = Math.max(0, c.stuck - DT * 2); if (c.stuck > 1) c.back = .9, c.stuck = 0; if (c.back > 0) { c.back -= DT; I.gas = 0; I.brake = 1; I.steer = -I.steer; }
+      let k = 0, vc = 99; for (let q = 0; q < 15 * m; q += 2) { k = T.curv[(c.idx + q) % N]; vc = Math.min(vc, Math.sqrt((30 + sk * 26 + c.kit.gomme * 4) / Math.max(k, .02) + 2 * (20 + c.kit.freni * 2) * q / m * .8)); } vmax = Math.min(vmax, vc * (c.done ? .6 : 1));
+      I.gas = c.speed < vmax ? 1 : 0; I.brake = c.speed > vmax + 1.2 ? .9 : 0; if (Math.abs(err) > 1.4 && c.speed > 8) { I.gas = 0; I.brake = .4; }
+      let str = 0; for (let q = 0; q < 17 * m; q += 3) str = Math.max(str, T.curv[(c.idx + q) % N]);
+      I.turbo = !c.done && !c.wantPit && c.turbos > 0 && str < .05 && Math.abs(err) < .16 && c.boost <= 0 && this.t > 1.2 && this.rand() < .012 + .02 * sk ? 1 : 0;
+      const lead = Math.max(0, ...this.cars.filter(q => q.human && !q.done).map(q => q.prog)), gap = (c.prog - lead) / m; c.rub = this.cars.some(q => q.human) ? clamp(1 - gap * .0013, .94, 1.04) * (.86 + .14 * sk) : .86 + .14 * sk;   // elastico leggero, come in sala giochi
+      if (c.speed < 1.4 && !c.pit) c.stuck += DT; else c.stuck = Math.max(0, c.stuck - DT * 2); if (c.stuck > 1) c.back = .9, c.stuck = 0; if (c.back > 0) { c.back -= DT; I.gas = 0; I.brake = 1; I.steer = -I.steer; }
     }
   }
   root.Sim = { DT, Track, Race, UPGRADES, PRIZES, POINTS, freshKit, rng, clamp, wrap };
