@@ -1,0 +1,35 @@
+{
+  "nome": "IndySullivan",
+  "account": "indysullivan-svc",
+  "cartelle_scrivibili": [
+    "dati"
+  ],
+  "preparazione": [
+    {
+      "comando": [
+        "C:\\Program Files\\nodejs\\node.exe",
+        "C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js",
+        "ci",
+        "--omit=dev",
+        "--no-audit",
+        "--no-fund"
+      ]
+    }
+  ],
+  "programmi": [
+    {
+      "nome": "server",
+      "comando": [
+        "C:\\Program Files\\nodejs\\node.exe",
+        "--preserve-symlinks",
+        "--preserve-symlinks-main",
+        "scripts\\serve.mjs"
+      ],
+      "porta": 8798,
+      "controllo": "http://127.0.0.1:8798/",
+      "ambiente": {
+        "PORT": "8798"
+      }
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "name": "indy-sullivan-500",
+  "version": "1.0.0",
+  "description": "Indy Sullivan 500 - Gran Premio Maltignani, con gare in rete",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "bots": "node tools/bots.mjs",
+    "test": "node tests/run.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  }
+}
